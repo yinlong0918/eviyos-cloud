@@ -1,0 +1,62 @@
+[
+ {
+  "name": "scroll_text",
+  "fps": 15,
+  "frames": 160,
+  "desc": "Scrolling GENLYN EVIYOS banner"
+ },
+ {
+  "name": "bouncing_ball",
+  "fps": 15,
+  "frames": 120,
+  "desc": "Bouncing ball physics"
+ },
+ {
+  "name": "rain",
+  "fps": 15,
+  "frames": 90,
+  "desc": "Falling rain drops"
+ },
+ {
+  "name": "sine_wave",
+  "fps": 15,
+  "frames": 120,
+  "desc": "Lissajous sine wave"
+ },
+ {
+  "name": "radar",
+  "fps": 15,
+  "frames": 120,
+  "desc": "Radar sweep"
+ },
+ {
+  "name": "game_of_life",
+  "fps": 10,
+  "frames": 100,
+  "desc": "Conway's Game of Life"
+ },
+ {
+  "name": "equalizer",
+  "fps": 15,
+  "frames": 100,
+  "desc": "Audio equalizer bars"
+ },
+ {
+  "name": "runner",
+  "fps": 15,
+  "frames": 90,
+  "desc": "Scanline runner pulse"
+ },
+ {
+  "name": "plasma",
+  "fps": 12,
+  "frames": 80,
+  "desc": "Plasma interference field"
+ },
+ {
+  "name": "heart",
+  "fps": 12,
+  "frames": 60,
+  "desc": "Beating heart"
+ }
+]

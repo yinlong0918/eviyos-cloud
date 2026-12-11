@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>GENLYN Cloud Console</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'SF Mono',Consolas,monospace;background:#0b0f1a;color:#dde;padding:16px 40px;margin:0}
+h1{color:#e94560;font-size:18px}
+.sub{color:#667;font-size:12px;margin:4px 0 12px}
+.panel{background:#141b2e;border:1px solid #232c47;border-radius:8px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+label{font-size:12px;color:#8899bb}
+input,select,button{background:#0f1830;color:#dde;border:1px solid #2a3555;border-radius:5px;padding:7px 10px;font:inherit;font-size:13px}
+button{cursor:pointer;background:#1c2a4d;transition:transform .04s,filter .04s,box-shadow .04s}button:hover{background:#253763}
+button:active:not(:disabled){transform:translateY(1px);filter:brightness(.75);box-shadow:inset 0 1px 4px rgba(0,0,0,.55)}
+button.warn{background:#6b3a1d;border-color:#6b3a1d}
+button.primary{background:#e94560;border-color:#e94560;color:#fff}button.primary:active:not(:disabled){background:#c73250;filter:none}
+.msg{font-size:12px;min-height:16px}.msg.ok{color:#3ddc84}.msg.err{color:#e94560}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #1f2944}
+th{color:#667;font-weight:normal;font-size:11px;text-transform:uppercase}
+.dot{width:9px;height:9px;border-radius:50%;background:#555;display:inline-block;margin-right:5px}
+.dot.on{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+.sig{display:inline-flex;align-items:flex-end;gap:1px;height:10px;margin-right:4px;vertical-align:middle}
+.sig i{width:3px;background:#2a3555;border-radius:1px}
+.sig i.on{background:#3ddc84}
+.sig i.weak{background:#e9b545}
+#term{background:#000;border:1px solid #232c47;border-radius:6px;height:220px;overflow-y:auto;
+  font-size:12px;white-space:pre-wrap;padding:8px;color:#8fce9f}
+canvas#pad{width:100%;height:200px;background:#000;border:1px solid #232c47;border-radius:6px;cursor:crosshair;touch-action:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.layout{display:grid;grid-template-columns:max-content 1fr;gap:10px;align-items:start}
+.side{position:sticky;top:10px;max-height:calc(100vh - 20px);max-width:470px;overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}
+.panel{position:relative}
+.drag{position:absolute;top:8px;right:10px;cursor:grab;color:#556;font-size:14px;line-height:1;user-select:none}
+.drag:hover{color:#8fb3ff}
+.side table{font-size:12px;table-layout:auto;width:100%}
+.side th,.side td{padding:4px 5px;white-space:nowrap}
+.side td:last-child{text-align:right;white-space:normal;min-width:80px}
+.side .dvlink{font-size:11px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.side{position:static;max-height:none}}
+.mini{font-size:11px;color:#667}
+a{color:#7fd4ff}
+.code{font-size:20px;letter-spacing:4px;color:#fff;font-weight:bold}
+.userchip{background:#1d4d2c;color:#8fce9f;padding:4px 12px;border-radius:14px;font-size:13px}
+.grp{border:1px solid #232c47;border-radius:6px;padding:9px;margin-top:9px}
+.grp>label{display:block;margin-bottom:6px;color:#e94560;font-weight:bold}
+.grp .mini{font-weight:normal;color:#667}
+button.clicked,a.clicked{transform:translateY(1px);filter:brightness(.7);box-shadow:inset 0 1px 4px rgba(0,0,0,.55)}
+button.primary.clicked{background:#c73250}
+button:disabled{opacity:.4;cursor:not-allowed}
+#ctlFeedback{white-space:pre-wrap;overflow-wrap:anywhere;min-height:44px;border:1px solid #344568;padding:9px;margin-top:9px;font-size:12px}
+[data-k]{font-size:12px;padding:5px 9px}
+</style></head><body>
+<div class="row"><h1 style="margin-right:auto">GENLYN Cloud Console</h1>
+  <button id="btnLang" style="font-size:11px;padding:4px 10px">中文</button></div>
+<div class="sub">user side — bind devices, send commands, draw on the LED matrix ·
+  open <a href="/sim" target="_blank">/sim</a> in another tab for hardware simulators</div>
+
+<div class="panel" id="authPanel">
+  <div class="row" id="authForm">
+    <input id="u" placeholder="username" size="12"><input id="p" type="password" placeholder="password" size="12">
+    <button id="btnReg">Register</button><button id="btnLogin" class="primary">Login</button>
+    <span class="msg" id="authMsg"></span>
+  </div>
+  <div class="row" id="authDone" style="display:none">
+    <span class="userchip">● <span id="who"></span></span>
+    <span class="mini">logged in</span>
+    <button id="btnLogout">Logout</button>
+  </div>
+</div>
+
+<div class="layout">
+<div class="side">
+<div class="panel">
+  <label>My devices <button id="btnRef" style="float:right;font-size:11px;padding:2px 8px">refresh</button></label>
+  <table><thead><tr><th><input type="checkbox" id="chkAllDevs" checked title="group-control selection"></th><th></th><th>device</th><th></th><th>playing</th><th>rssi</th><th>temp</th><th>fw / hardware / link</th></tr></thead>
+  <tbody id="devs"></tbody></table>
+</div>
+
+<div class="panel">
+  <label>Bind a device <span class="mini">— device requests a code on its side, it shows up below; or enter device_id directly</span></label>
+  <div id="pendingBox" style="margin-top:8px"><span class="mini">no pending bind requests</span></div>
+  <div class="row" style="margin-top:8px">
+    <input id="bcode" placeholder="6-digit code or device_id" size="18">
+    <button id="btnBind">Bind</button>
+    <span class="msg" id="bindMsg"></span>
+  </div>
+</div>
+
+<div class="panel">
+  <label>All registered devices <span class="mini">— every device that ever logged in; bind to control it</span></label>
+  <table><thead><tr><th></th><th>device</th><th></th><th>fw / hardware / link / last heartbeat</th></tr></thead>
+  <tbody id="alldevs"></tbody></table>
+</div>
+</div>
+
+<div id="panels" class="grid">
+<div class="panel" id="pCtl">
+  <span class="drag" draggable="true" title="drag to move">⠿</span>
+  <div class="row"><label>Hardware control →</label><select id="ctlDev"></select>
+    <label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="chkGrpHw" checked> 群组控制</label>
+    <span class="mini">选择已绑定且在线的设备；执行结果显示在下方</span></div>
+  <div id="ctlTarget" class="mini" style="margin-top:8px"></div>
+  <div id="grpStat" class="mini" style="margin-top:4px;color:#8fb3ff"></div>
+  <div id="ctlFeedback" role="status" aria-live="polite">请选择设备后发送指令</div>
+  <div class="grp"><label>⚡ Power / mode</label><div class="row">
+    <button data-k="normal">On</button><button data-k="off">Off</button>
+    <button data-k="limp">Limp</button><button data-k="white">White</button>
+    <button data-k="reboot">Reboot</button></div></div>
+  <div class="grp"><label>🎬 Playback</label><div class="row">
+    <button data-k="videos">list</button><button data-k="play">▶</button>
+    <button data-k="stop">⏹</button><button data-k="prev">⏮</button><button data-k="next">⏭</button>
+    <button data-k="pause">⏸</button><button data-k="resume">⏵</button></div>
+    <div class="row" style="margin-top:6px"><label>playmode</label>
+    <button data-k="playmode seq">seq</button><button data-k="playmode random">random</button>
+    <button data-k="playmode single">single</button><button data-k="vstat">vstat</button></div></div>
+  <div class="grp"><label>🧪 Test patterns <span class="mini">(device rejects beyond its fw range)</span></label>
+    <div class="row" id="ctpRow"></div></div>
+  <div class="grp"><label>🎚 Parameters</label><div class="row">
+    <label>current</label><button data-k="current 0">0</button><button data-k="current 1">1</button>
+    <button data-k="current 2">2</button><button data-k="current 3">3</button>
+    <label style="margin-left:8px">dimming</label><button data-k="dimming 0">0</button>
+    <button data-k="dimming 1">1</button><button data-k="dimming 2">2</button></div>
+    <div class="row" style="margin-top:6px"><label>mirror</label>
+    <button data-k="mirror off">off</button><button data-k="mirror x">x</button>
+    <button data-k="mirror y">y</button><button data-k="mirror xy">xy</button></div></div>
+  <div class="grp"><label>🩺 Diagnostics</label><div class="row">
+    <button data-k="info">info</button><button data-k="status">status</button>
+    <button data-k="temp">temp</button><button data-k="frames">frames</button>
+    <button data-k="device_id">device_id</button><button data-k="volt">volt</button>
+    <button data-k="fan">fan</button></div></div>
+  <div class="grp"><label>☁ Network / binding</label><div class="row">
+    <button data-k="wifi_status">wifi_status</button><button data-k="ble_status">ble_status</button>
+    <button data-k="ota_status">ota_status</button><button data-k="ota_check">ota_check</button>
+    <button data-k="bind_code" class="primary">Request bind code</button></div></div>
+  <div class="grp"><label>📶 WiFi provisioning <span class="mini">— ordered AP list, device tries each in sequence</span></label>
+    <div id="wifiRows"></div>
+    <div class="row" style="margin-top:6px"><button id="btnWifiAdd" style="font-size:11px;padding:2px 8px">+ AP</button>
+      <button id="btnWifiSend" class="primary" style="font-size:12px;padding:4px 10px">Apply → target group</button>
+      <span class="mini" id="wifiStat"></span></div></div>
+  <div class="grp"><label>📼 Device videos <span class="mini">— files synced from the device itself (videos cmd)</span></label>
+    <div class="row"><button id="btnDevVids" class="primary" style="font-size:12px;padding:4px 10px">Sync from device</button>
+      <input id="devVidSearch" placeholder="search files…" size="12" style="font-size:12px;padding:3px 6px">
+      <span class="mini" id="devVidStat">not synced yet</span></div>
+    <div id="devVidList" style="margin-top:6px"></div></div>
+</div>
+
+<div class="panel" id="simMediaPanel">
+  <span class="drag" draggable="true" title="drag to move">⠿</span>
+  <label>视频库与媒体控制</label>
+  <label style="display:inline-flex;align-items:center;gap:4px;margin-left:10px"><input type="checkbox" id="chkGrpMedia" checked> 群组控制</label>
+  <select id="mediaDev" style="margin-left:8px;max-width:230px" title="单设备模式下的目标（群组控制关闭时生效）"></select>
+  <div class="grp"><label>🎞 Video library <span class="mini">— push = download to device /sdcard</span></label>
+    <div class="row" style="margin-bottom:8px"><input type="file" id="upVidFile" accept="video/*,.gif" multiple style="max-width:190px">
+      <input id="upVidName" placeholder="name" size="9">
+      <input id="upVidFps" type="number" min="1" max="30" value="8" title="fps" style="width:55px">
+      <button id="btnUpVid" class="primary" style="font-size:12px;padding:4px 9px">Upload &amp; transcode</button>
+      <span class="mini" id="upVidStat"></span></div>
+    <div class="row" style="margin-bottom:4px"><input type="checkbox" id="chkAllVids" checked title="select all / none" style="margin-right:4px"><button id="btnPushSel" style="font-size:12px;padding:3px 9px">Push selected → group</button>
+      <button id="btnDlSel" style="font-size:12px;padding:3px 9px">⬇ Download selected</button></div>
+    <div id="vidList"></div></div>
+  <div class="grp simOnly"><label>📦 Firmware OTA <span class="mini">— manifests apply to simulator only; real ESP32 uses HTTPS .bin via ota_check</span></label>
+    <div class="row"><select id="fwSel" style="max-width:340px"></select>
+      <button id="btnOTA" class="primary">模拟器升级（JSON）</button>
+      <span class="mini" id="otaStat"></span></div></div>
+  <div class="grp simOnly"><label>📡 Live stream <span class="mini">— real-time frames → device matrix (STREAM mode)</span></label>
+    <div class="row"><select id="strVid"></select>
+      <button id="btnStream" class="primary">Start stream</button>
+      <span class="mini" id="strStat"></span></div>
+    <canvas id="strPrev" width="640" height="160" style="width:100%;margin-top:6px;background:#000;border-radius:4px;image-rendering:pixelated"></canvas></div>
+  <div class="grp simOnly"><label>📐 Keystone / projection angle <span class="mini">— real-time distortion correction on streamed image (needs fw ≥ 1.4.0)</span></label>
+    <div class="row"><label>top</label><input type="range" id="ksT" min="-100" max="100" value="0" style="width:110px">
+      <label>bottom</label><input type="range" id="ksB" min="-100" max="100" value="0" style="width:110px"></div>
+    <div class="row" style="margin-top:6px"><label>left</label><input type="range" id="ksL" min="-100" max="100" value="0" style="width:110px">
+      <label>right</label><input type="range" id="ksR" min="-100" max="100" value="0" style="width:110px">
+      <button id="btnKs" class="primary" style="margin-left:8px">Apply</button>
+      <button id="btnKsR">Reset</button></div></div>
+</div>
+
+<div class="panel" id="pCmd">
+  <span class="drag" draggable="true" title="drag to move">⠿</span>
+  <div class="row"><label>Command console →</label><select id="cmdDev"></select>
+    <label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="chkGrpCmd" checked> 群组控制</label>
+    <span class="mini">cloud → device → rsp round trip</span></div>
+  <div id="term" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:8px">
+    <input id="cmd" placeholder="e.g. info, videos, play scroll.bin, test 4, white, mirror x, current 1" style="flex:1">
+    <button id="btnSend" class="primary">Send</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="qk">info</button><button class="qk">videos</button><button class="qk">play scroll.bin</button>
+    <button class="qk">test 4</button><button class="qk">white</button><button class="qk">off</button>
+    <button class="qk">vstat</button><button class="qk">ota_check</button>
+  </div>
+</div>
+
+<div class="panel" id="pDraw">
+  <span class="drag" draggable="true" title="drag to move">⠿</span>
+  <div class="row"><label>Draw pad →</label><select id="drawDev"></select>
+    <span class="mini">cloud relays raster ops to device matrix</span></div>
+  <canvas id="pad" width="960" height="240" style="margin-top:8px"></canvas>
+  <div class="row" style="margin-top:8px">
+    <label>brush</label><input id="brush" type="range" min="1" max="8" value="2" style="width:80px">
+    <label>level</label><input id="level" type="range" min="30" max="255" value="255" style="width:80px">
+    <button id="btnClear">Clear</button>
+    <button id="btnText">Text…</button>
+    <span id="drawStat" class="mini"></span>
+  </div>
+</div>
+
+<div class="panel" id="syncPlayPanel">
+  <span class="drag" draggable="true" title="drag to move">⠿</span>
+  <label>多设备同步播放 · 固件 1.3.3</label>
+  <div class="mini">在 My devices 勾选至少两台设备。准备时停止当前播放，核对 SD 文件内容，约 10 秒倒计时后同步循环。普通群组 play 不会对齐时钟。</div>
+  <div id="syncTargets" class="mini" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:8px"><label>SD 视频</label><select id="syncFile" style="max-width:320px"></select><button id="syncStart" class="primary">同步循环播放</button><button id="syncStop" disabled>停止本次同步</button></div>
+  <pre id="syncFeedback" role="status" style="white-space:pre-wrap;font-size:12px"></pre>
+</div>
+
+<div class="panel" id="realOTAPanel">
+  <span class="drag" draggable="true" title="drag to move">⠿</span>
+  <label>真实设备固件 OTA</label>
+  <div class="mini">上传后只保存固件；选择设备并创建任务才会升级。当前目标与 Hardware control 一致。</div>
+  <div class="row" style="margin-top:9px"><input type="file" id="otaBin" accept=".bin" style="max-width:260px">
+    <select id="otaHardware"><option value="1.0.0">HW1.0.0 · 旧设备</option><option value="2.0.0">HW2.0.0 · ToF/电机</option></select></div>
+  <div class="row" style="margin-top:8px"><input id="otaNotes" placeholder="升级说明（可选）" style="flex:1"><button id="otaUpload">上传应用 .bin</button></div>
+  <label style="display:block;margin-top:8px"><input type="checkbox" id="otaManualHardware"> 旧固件缺少硬件清单时，我已核实上述硬件型号</label>
+  <pre id="otaUploadStatus" role="status" aria-live="polite" style="white-space:pre-wrap;font-size:12px;margin-top:8px"></pre>
+  <div class="row" style="margin-top:10px"><select id="otaRelease" style="max-width:100%"></select><button id="otaAssign" class="primary">创建任务并升级</button><button id="otaBatch">选中设备批量 OTA</button></div>
+  <div id="otaTaskTarget" class="mini" style="margin-top:8px"></div>
+  <pre id="otaTaskStatus" role="status" aria-live="polite" style="white-space:pre-wrap;font-size:12px;margin-top:8px"></pre>
+  <button id="otaCancel" style="display:none">取消待下发任务</button>
+</div>
+</div>
+</div>
+
+<script>
+// universal press feedback: brief visible flash on every button/link click
+document.addEventListener('click',e=>{const b=e.target.closest('button,a');
+ if(!b||b.disabled)return;b.classList.add('clicked');setTimeout(()=>b.classList.remove('clicked'),180);},true);
+
+const $=id=>document.getElementById(id);
+let token=localStorage.getItem('eviyos_tok')||'', user=localStorage.getItem('eviyos_user')||'';
+const features134=document.body.dataset.features134!=='disabled';
+const deviceMetadata=new Map();let commandBusy=false;let binaryReleases=[],lastOTATarget='',otaUploading=false;
+function api(path,method,body){return fetch(path,{method,headers:{'Content-Type':'application/json',
+  ...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined}).then(r=>r.json());}
+// retry wrapper for flaky links: devices that flap offline (backgrounded sim
+// tabs, bad wifi) fail a request for seconds at a time — retry those.
+async function apiRetry(path,method,body,tries=5,wait=5000){
+  let d=null;
+  for(let t=0;t<tries;t++){
+    try{d=await api(path,method,body);}catch(e){d={ok:false,error:e.message};}
+    if(d&&(d.ok||!/(offline|link lost|timeout|disconnect|unavailable|in progress)/i.test(d.error||'')))return d;
+    await new Promise(r=>setTimeout(r,wait));}
+  return d;}
+function term(t){$('term').textContent+=t+'\n';$('term').scrollTop=$('term').scrollHeight;}
+function msg(id,t,ok){const e=$(id);e.textContent=t;e.className='msg '+(ok?'ok':'err');}
+const L=(en,zh)=>localStorage.getItem('eviyos_lang')==='zh'?zh:en;
+
+function setAuthState(){
+  const logged=!!(token&&user);
+  $('authForm').style.display=logged?'none':'flex';
+  $('authDone').style.display=logged?'flex':'none';
+  if(logged)$('who').textContent=user;
+  $('pendingBox').style.visibility=logged?'visible':'hidden';
+}
+function saveAuth(t,u){token=t;user=u;localStorage.setItem('eviyos_tok',t);localStorage.setItem('eviyos_user',u);setAuthState();syncSessionID=localStorage.getItem('eviyos_sync_'+user)||'';$('syncFeedback').textContent='';}
+function doAuth(path){
+  msg('authMsg','',1);
+  api(path,'POST',{username:$('u').value,password:$('p').value}).then(d=>{
+    if(d.ok){saveAuth(d.token,d.username);msg('authMsg','',1);refresh();refreshBinds();loadBinaryReleases();}
+    else msg('authMsg',d.error,0);}).catch(e=>msg('authMsg','network error',0));}
+$('btnReg').onclick=()=>doAuth('/api/eviyos/auth/register');
+$('btnLogin').onclick=()=>doAuth('/api/eviyos/auth/login');
+$('p').onkeydown=e=>{if(e.key==='Enter')$('btnLogin').click();};
+$('btnLogout').onclick=()=>{token='';user='';localStorage.removeItem('eviyos_tok');
+  localStorage.removeItem('eviyos_user');setAuthState();$('devs').innerHTML='';};
+setAuthState();
+
+// ---- pending binds (debug entry: codes devices are showing) ----
+function refreshBinds(){if(!token)return;
+  api('/api/eviyos/pending-binds','GET').then(d=>{
+    const box=$('pendingBox');const list=d.binds||[];
+    if(!list.length){box.innerHTML='<span class="mini">no pending bind requests</span>';return;}
+    box.innerHTML='';
+    list.forEach(b=>{const r=document.createElement('div');r.className='row';
+      r.style.margin='4px 0';
+      r.innerHTML=`<span class="badge" style="background:#1c2a4d;padding:3px 10px;border-radius:10px">${b.device_id}</span>
+        <span class="code">${b.code}</span><span class="mini">expires in ${b.expires_in}s</span>
+        <button class="primary" style="font-size:11px;padding:3px 10px">Bind</button>`;
+      r.querySelector('button').onclick=()=>bindCode(b.code);
+      box.appendChild(r);});});}
+function bindCode(code){api('/api/eviyos/bind','POST',/^\d{6}$/.test(code)?{code}:{device_id:code}).then(d=>{
+  if(d.ok){msg('bindMsg','bound device '+d.device_id,1);refresh();refreshBinds();}
+  else msg('bindMsg',d.error,0);});}
+$('btnBind').onclick=()=>bindCode($('bcode').value);
+$('bcode').onkeydown=e=>{if(e.key==='Enter')$('btnBind').click();};
+
+// ---- devices ----
+
+function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function deviceInfo(v){deviceMetadata.set(v.device_id,v);return `${escapeHTML(v.fw)}<br><span class="mini">${escapeHTML(v.hardware_version||'—')} ${escapeHTML(v.hardware_profile||'')} · ${escapeHTML(v.transport||'websocket')} · ${escapeHTML(v.connection_state||(v.online?'online':'offline'))}${v.simulated?' · SIM':''}<br>${v.last_heartbeat?new Date(v.last_heartbeat*1000).toLocaleString():'—'}</span>`;}
+// signal-strength bars next to the online dot (rssi dBm → 0-4 bars)
+function sigIcon(rssi){if(rssi==null||rssi===undefined||rssi===0)return '';
+  const n=rssi>=-79?3:rssi>=-95?2:1; // per user scale: ≥-79 → 3 bars, ≤-80 → 2 bars
+  return `<span class="sig" title="rssi ${rssi} dBm">`+[0,1,2,3].map(i=>
+    `<i class="${i<n?(n<=1?'weak':'on'):''}" style="height:${3+i*2}px"></i>`).join('')+'</span>';}
+function devRssi(v){const r=v.telemetry?.rssi??v.rssi;return (r===undefined||r===null||r==='-')?null:r;}
+function physicalTarget(){return deviceMetadata.get($('ctlDev').value)?.transport==='mqtt';}
+function controlFeedback(text,ok){const e=$('ctlFeedback');e.textContent=text;e.style.color=ok===false?'#ff8585':ok===true?'#8fce9f':'#dde';}
+function targetCapabilities(){
+  const id=$('ctlDev').value,v=deviceMetadata.get(id),real=v?.transport==='mqtt';
+  $('ctlTarget').textContent=`${L('account','账号')}: ${user||L('not logged in','未登录')} · ${L('target','目标')}: ${id||L('none','未选择')} · ${v?.online?L('online','在线'):v?.connection_state==='unknown'?L('link unknown','链路未知'):L('offline','离线')}`;
+  document.querySelectorAll('[data-k]').forEach(b=>{const text=b.dataset.k,cmd=text.split(/\s+/)[0];const unsupported=real&&(['reboot','frames','device_id','bind_code'].includes(cmd)||(cmd==='test'&&Number(text.split(/\s+/)[1])>8));b.disabled=commandBusy||!token||!id||!v?.online||unsupported;b.title=unsupported?L('not supported on real fw via cloud','当前真机云端未支持此命令'):!v?.online?L('select an online device first','请先选择在线设备'):'';});
+  ['btnOTA','fwSel','btnStream','strVid','btnKs','btnKsR','ksT','ksB','ksL','ksR'].forEach(key=>$(key).disabled=real||!id);
+  document.querySelectorAll('#vidList .pushVideo').forEach(b=>{b.disabled=!id||(real&&(!features134||!(v.capabilities||[]).includes('https_sd_download_v1')));b.title=b.disabled?'设备需升级到 1.3.4':'';});
+  $('simMediaPanel').hidden=false;document.querySelectorAll('.simOnly').forEach(e=>e.hidden=real);
+  refreshOTASelection();refreshSyncTargets();
+  $('otaStat').textContent=real?L('real device: use ota_check for HTTPS .bin upgrade','真实设备：使用 ota_check 检查 HTTPS .bin 升级'):'';
+}
+// ---- scheduled group playback (separate from immediate broadcast) ----
+let syncSessionID=localStorage.getItem('eviyos_sync_'+user)||'',syncRequestBusy=false,syncPollBusy=false;
+function refreshSyncTargets(){
+  const ids=[...grpChecked].filter(id=>deviceMetadata.has(id));
+  const invalid=ids.filter(id=>{const d=deviceMetadata.get(id);return !d.online||d.transport!=='mqtt'||d.simulated||!(d.capabilities||[]).includes('sync_playback_v1');});
+  $('syncTargets').textContent=`勾选 ${ids.length} 台：${ids.join(' · ')||'无'}${invalid.length?'；需上线并升级 1.3.3：'+invalid.join(' · '):''}`;
+  $('syncStart').disabled=!token||syncRequestBusy||ids.length<2||invalid.length>0||!$('syncFile').value;
+}
+function showSyncSession(v){
+  const names={preparing:'准备文件 / 等待校时',armed:'已就绪，等待共同起播时间',playing:'同步循环播放中',degraded:'部分设备异常或校时过期',stopping:'正在停止',stopped:'已停止',failed:'失败',unknown:'后台重启，需确认设备状态'};
+  const countdown=v.start_us?Math.max(0,(v.start_us/1000-Date.now())/1000).toFixed(1):'';
+  const rows=Object.entries(v.devices||{}).map(([id,d])=>`${id} · ${d.state} · frame ${d.frame??'-'} · 跳帧 ${d.dropped??0} · 校时 ${d.clock_ready?'已完成':'未就绪/过期'} · RTT ${((d.rtt_us||0)/1000).toFixed(1)}ms${d.state==='preparing'?' · '+d.bytes+'/'+d.total+'字节':''}${d.error?' · '+d.error:''}`);
+  $('syncFeedback').textContent=`${v.id}\n${names[v.state]||v.state}${v.state==='armed'?' · 约 '+countdown+' 秒':''}\n文件：${v.file}\n${v.error||''}\n${rows.join('\n')}`;
+  $('syncStop').disabled=['stopped','failed'].includes(v.state);
+}
+async function pollSyncSession(){
+  if(!token||!syncSessionID||syncPollBusy)return;syncPollBusy=true;
+  try{const d=await api('/api/eviyos/sync-play/'+encodeURIComponent(syncSessionID),'GET');if(d.ok)showSyncSession(d.session);else{$('syncFeedback').textContent=d.error||'同步会话不可访问';}}
+  catch(e){$('syncFeedback').textContent='读取同步状态失败：'+e.message;}finally{syncPollBusy=false;}
+}
+$('syncFile').onchange=refreshSyncTargets;
+$('syncStart').onclick=async()=>{
+  const device_ids=[...grpChecked].filter(id=>deviceMetadata.has(id)),file=$('syncFile').value;
+  if(!confirm(`准备将停止这些设备的当前播放，然后同步循环 ${file}：\n${device_ids.join('\n')}`))return;
+  syncRequestBusy=true;refreshSyncTargets();$('syncFeedback').textContent='正在创建同步会话…';
+  try{const d=await api('/api/eviyos/sync-play','POST',{device_ids,file});if(!d.ok)throw Error(d.error||'创建失败');syncSessionID=d.session.id;localStorage.setItem('eviyos_sync_'+user,syncSessionID);showSyncSession(d.session);}
+  catch(e){$('syncFeedback').textContent=e.message;}finally{syncRequestBusy=false;refreshSyncTargets();}
+};
+$('syncStop').onclick=async()=>{if(!syncSessionID)return;$('syncStop').disabled=true;try{const d=await api('/api/eviyos/sync-play/'+encodeURIComponent(syncSessionID)+'/stop','POST',{});if(d.ok)showSyncSession(d.session);else throw Error(d.error);}catch(e){$('syncFeedback').textContent=e.message;$('syncStop').disabled=false;}};
+setInterval(pollSyncSession,2000);
+
+// ---- group control ----
+// checkbox column in "My devices" picks the broadcast group (default: all).
+// each panel has a "群组控制" toggle — off = that panel acts on ctlDev only.
+let grpChecked=new Set(),grpSeen=new Set();
+function grpTargets(toggleId,selId){if(!$(toggleId).checked||!grpChecked.size){
+  const v=(selId&&$(selId).value)||$('ctlDev').value;return v?[v]:[];}
+  return [...grpChecked];}
+function grpStat(){refreshSyncTargets();const onHw=$('chkGrpHw').checked,onMd=$('chkGrpMedia').checked,onCmd=$('chkGrpCmd').checked;
+  const g=[...grpChecked],all=[...document.querySelectorAll('#devs .gc')],n=all.filter(c=>c.checked).length;
+  $('chkAllDevs').checked=all.length>0&&n===all.length;
+  $('chkAllDevs').indeterminate=n>0&&n<all.length;
+  $('grpStat').textContent=(onHw||onMd||onCmd)&&g.length>1?`${L('broadcast','组播')} ${g.length}: ${g.join(' · ')}`:(g.length?`${L('single device','单设备')}: ${g[0]||$('ctlDev').value||'—'}`:'');}
+['chkGrpHw','chkGrpMedia','chkGrpCmd'].forEach(i=>$(i).addEventListener('change',grpStat));
+$('chkGrpHw').addEventListener('change',()=>{syncDevVids($('ctlDev').value);wifiLoad();});
+$('chkGrpMedia').addEventListener('change',renderVidBadges);
+$('chkAllDevs').addEventListener('change',e=>{const on=e.target.checked;
+  document.querySelectorAll('#devs .gc').forEach(c=>{c.checked=on;
+    on?grpChecked.add(c.dataset.id):grpChecked.delete(c.dataset.id);});grpStat();});
+$('ctlDev').addEventListener('change',()=>{localStorage.setItem('eviyos_target_'+user,$('ctlDev').value);
+  grpChecked.add($('ctlDev').value);refresh();targetCapabilities();syncDevVids($('ctlDev').value);wifiLoad();});
+$('mediaDev').addEventListener('change',()=>syncDevVids($('mediaDev').value));
+$('cmdDev').addEventListener('change',()=>syncDevVids($('cmdDev').value));
+function refresh(){if(!token)return;api('/api/eviyos/devices','GET').then(d=>{
+  const devList=(d.devices||[]).sort((a,b)=>(b.online?1:0)-(a.online?1:0)||a.device_id.localeCompare(b.device_id));const tb=$('devs');tb.innerHTML='';
+  const sel=$('cmdDev'),sel2=$('drawDev'),sel3=$('ctlDev'),sel4=$('mediaDev');
+  const saved=localStorage.getItem('eviyos_target_'+user)||'';const preferred=(devList.find(v=>v.online&&!v.simulated)||devList.find(v=>v.online)||devList[0])?.device_id||'';const choose=s=>devList.some(v=>v.device_id===s.value)?s.value:devList.some(v=>v.device_id===saved)?saved:preferred;const keep=choose(sel),keep2=choose(sel2),keep3=choose(sel3),keep4=choose(sel4);
+  sel.innerHTML=sel2.innerHTML=sel3.innerHTML=sel4.innerHTML='';
+  devList.forEach(v=>{
+    if(!grpSeen.has(v.device_id)){grpSeen.add(v.device_id);grpChecked.add(v.device_id);} // new devices join the group by default
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><input type="checkbox" class="gc" data-id="${v.device_id}" ${grpChecked.has(v.device_id)?'checked':''}></td>
+      <td><span class="dot ${v.online?'on':''}"></span>${v.online?sigIcon(devRssi(v)):''}</td>
+      <td><a href="#" class="dvlink" data-id="${v.device_id}">${v.device_id}</a></td>
+      <td style="white-space:nowrap"><button data-id="${v.device_id}" class="lgs" style="font-size:10px;padding:2px 6px">logs</button>
+      <button data-id="${v.device_id}" class="dl" style="font-size:10px;padding:2px 6px" title="download full log">⬇</button>
+      <button data-id="${v.device_id}" class="unb" style="font-size:10px;padding:2px 6px">unbind</button></td>
+      <td>${escapeHTML(v.telemetry?.state||v.playing||'-')}</td><td>${v.online?(v.telemetry?.rssi??v.rssi??'-'):'-'}</td>
+      <td>${v.telemetry?.board_temperature!=null?Number(v.telemetry.board_temperature).toFixed(0)+'°':v.top?v.top.toFixed(0)+'°':'-'}</td>
+      <td class="mini">${deviceInfo(v)}</td>`;
+    tr.querySelector('.dvlink').onclick=e=>{e.preventDefault();setTarget(v.device_id);};
+    tb.appendChild(tr);
+    [sel,sel2,sel3,sel4].forEach(s=>{const o=document.createElement('option');o.value=o.textContent=v.device_id;s.appendChild(o);});
+  });
+  if(keep)sel.value=keep;if(keep2)sel2.value=keep2;if(keep3)sel3.value=keep3;if(keep4)sel4.value=keep4;targetCapabilities();
+  tb.querySelectorAll('.gc').forEach(c=>c.onchange=()=>{
+    c.checked?grpChecked.add(c.dataset.id):grpChecked.delete(c.dataset.id);grpStat();
+    if($('chkGrpHw').checked){syncDevVids($('ctlDev').value);wifiLoad();}renderVidBadges();});
+  grpStat();
+  if(!wifiInit&&grpTargets('chkGrpHw').length){wifiInit=true;wifiLoad();}
+  tb.querySelectorAll('.unb').forEach(b=>b.onclick=()=>{
+    if(confirm('unbind '+b.dataset.id+'?'))api('/api/eviyos/unbind','POST',{device_id:b.dataset.id}).then(refresh);});
+  tb.querySelectorAll('.lgs').forEach(b=>b.onclick=async()=>{
+    term(`--- server log: ${b.dataset.id} ---`);
+    try{const r=await fetch(`/api/eviyos/devices/${b.dataset.id}/logs?limit=30`,
+      {headers:{Authorization:'Bearer '+token}});
+      const txt=await r.text();
+      txt.split('\n').filter(l=>l&&!l.startsWith('#')).slice(-30).forEach(l=>term('  '+l));
+    }catch(e){term('  log fetch failed: '+e.message);}});
+  tb.querySelectorAll('.dl').forEach(b=>b.onclick=async()=>{
+    try{const r=await fetch(`/api/eviyos/devices/${b.dataset.id}/logs?download=1`,
+      {headers:{Authorization:'Bearer '+token}});
+      if(!r.ok){term('log download failed');return;}
+      const blob=await r.blob(),a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);a.download=b.dataset.id+'.log';a.click();
+      URL.revokeObjectURL(a.href);term(`downloaded ${b.dataset.id}.log`);
+    }catch(e){term('log download failed: '+e.message);}});
+});}
+$('btnRef').onclick=refresh;
+
+// click a device name → all right-side control targets jump to it
+// (each dropdown still independently reselectable afterwards)
+function setTarget(id){if(![...$('ctlDev').options].some(o=>o.value===id)){
+  controlFeedback(`${id} ${L('not bound to this account — bind it first','未绑定到当前账号，请先绑定后再控制')}`,false);term(`${id} not bound yet — bind it first`);return;}
+  ['cmdDev','drawDev','ctlDev','mediaDev'].forEach(s=>$(s).value=id);
+  grpChecked.add(id);refresh();
+  targetCapabilities();term(`target → ${id}`);syncDevVids(id);wifiLoad();}
+
+// ---- all registered devices (never lose a sample device) ----
+function refreshAll(){if(!token)return;api('/api/eviyos/all-devices','GET').then(d=>{
+  const tb=$('alldevs');tb.innerHTML='';
+  (d.devices||[]).sort((a,b)=>(b.online?1:0)-(a.online?1:0)||a.device_id.localeCompare(b.device_id)).forEach(v=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><span class="dot ${v.online?'on':''}"></span>${v.online?sigIcon(devRssi(v)):''}</td>
+      <td><a href="#" class="dvlink" data-id="${v.device_id}">${v.device_id}</a></td>
+      <td>${v.bound_me?'<span class="mini" style="color:#8fce9f">mine</span>':
+        `<button data-id="${v.device_id}" class="adb" style="font-size:10px;padding:2px 6px">bind</button>`}</td>
+      <td class="mini">${deviceInfo(v)}</td>`;
+    tr.querySelector('.dvlink').onclick=e=>{e.preventDefault();setTarget(v.device_id);};
+    tb.appendChild(tr);});
+  tb.querySelectorAll('.adb').forEach(b=>b.onclick=()=>bindCode(b.dataset.id));});}
+setInterval(refreshAll,3000);refreshAll();
+
+setInterval(refresh,1000);setInterval(refreshBinds,5000);refresh();refreshBinds();
+
+// ---- command console ----
+function sendCmd(text){return executeControlGroup(grpTargets('chkGrpCmd'),text);}
+$('btnSend').onclick=()=>{sendCmd($('cmd').value);$('cmd').value='';};
+$('cmd').onkeydown=e=>{if(e.key==='Enter')$('btnSend').click();};
+document.querySelectorAll('.qk').forEach(b=>b.onclick=()=>sendCmd(b.textContent));
+
+// ---- draw pad ----
+const pad=$('pad'),pc=pad.getContext('2d');
+const PX=pad.width/320,PY=pad.height/80;
+let drawing=false,last=null,opsBuf=[],flushT=null;
+function localDot(x,y,v,r){pc.fillStyle=`rgb(${v},${v},${v})`;pc.fillRect(x*PX-r*PX/2,y*PY-r*PY/2,r*PX,r*PY);}
+function evPos(e){const r=pad.getBoundingClientRect();
+  return{x:Math.max(0,Math.min(319,Math.floor((e.clientX-r.left)/r.width*320))),
+    y:Math.max(0,Math.min(79,Math.floor((e.clientY-r.top)/r.height*80)))};}
+function queueOp(o){opsBuf.push(o);if(!flushT)flushT=setTimeout(()=>{flushT=null;
+  const id=$('drawDev').value;if(!id||!opsBuf.length){opsBuf=[];return;}
+  api(`/api/eviyos/devices/${id}/draw`,'POST',{ops:opsBuf})
+    .then(d=>{$('drawStat').textContent=d.ok?`relayed ${d.relayed} ops`:(d.error||'fail');});
+  opsBuf=[];},40);}
+pad.onpointerdown=e=>{e.preventDefault();drawing=true;last=evPos(e);const v=+$('level').value,r=+$('brush').value,h=r>>1;
+  for(let i=0;i<r;i++)for(let j=0;j<r;j++){localDot(last.x+i-h,last.y+j-h,v,1);
+    queueOp({op:'px',x:last.x+i-h,y:last.y+j-h,v});}};
+pad.onpointermove=e=>{if(!drawing)return;const p=evPos(e),v=+$('level').value,r=+$('brush').value,h=r>>1;
+  queueOp({op:'line',x0:last.x,y0:last.y,x1:p.x,y1:p.y,v});
+  const steps=Math.max(Math.abs(p.x-last.x),Math.abs(p.y-last.y),1);
+  for(let s=0;s<=steps;s++){const x=Math.round(last.x+(p.x-last.x)*s/steps),
+    y=Math.round(last.y+(p.y-last.y)*s/steps);localDot(x-h,y-h,v,r);}
+  last=p;};
+window.onpointerup=()=>drawing=false;
+$('btnClear').onclick=()=>{pc.fillStyle='#000';pc.fillRect(0,0,pad.width,pad.height);
+  const id=$('drawDev').value;if(id)api(`/api/eviyos/devices/${id}/draw`,'POST',{ops:[{op:'clear'}]});};
+$('btnText').onclick=()=>{const t=prompt('text to project:','HELLO');if(!t)return;
+  const id=$('drawDev').value;if(id)api(`/api/eviyos/devices/${id}/draw`,'POST',
+    {ops:[{op:'text',text:t,size:48,x:10,y:12,v:255}]});};
+
+// ---- hardware control panel: every button = a firmware command ----
+async function executeControl(id,text){
+  if(commandBusy)return controlFeedback(L('waiting for previous reply','正在等待上一条指令的回复'),false);
+  if(!token)return controlFeedback(L('please login first','请先登录'),false);
+  if(!id)return controlFeedback(L('select a bound device first','请先选择已绑定的真实设备'),false);
+  if(!deviceMetadata.get(id)?.online)return controlFeedback(`${id} ${L('is offline — provision Wi-Fi via BLE first','当前离线，请先通过蓝牙配置 Wi-Fi')}`,false);
+  const parsed=text.trim().match(/^(\S+)(?:\s+([\s\S]*))?$/);if(!parsed)return;
+  commandBusy=true;targetCapabilities();controlFeedback(`[${id}] ${text}\n${L('sent, waiting for device reply…','已发送，正在等待设备回复…')}`);
+  term(`> [${id}] ${text}`);
+  try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/cmd`,'POST',{cmd:parsed[1],arg:parsed[2]||''});const out=d.out??d.error??L('device returned nothing','设备未返回结果');controlFeedback(`[${id}] ${text}\n${d.ok?'执行成功':'执行失败'}：${out}`,d.ok===true);term(out);}
+  catch(e){controlFeedback(L('request failed: ','请求失败：')+e.message,false);term('net error: '+e.message);}
+  finally{commandBusy=false;targetCapabilities();}
+}
+async function executeControlGroup(ids,text){
+  if(commandBusy)return controlFeedback(L('waiting for previous reply','正在等待上一条指令的回复'),false);
+  if(!token)return controlFeedback(L('please login first','请先登录'),false);
+  if(!ids.length)return controlFeedback(L('select a device first','请先选择设备'),false);
+  const parsed=text.trim().match(/^(\S+)(?:\s+([\s\S]*))?$/);if(!parsed)return;
+  commandBusy=true;targetCapabilities();
+  controlFeedback(`[${ids.join(', ')}] ${text}\n${L('sent to ','已发送到 ')}${ids.length}${L(' device(s), waiting…',' 台设备，等待回复…')}`);
+  ids.forEach(id=>term(`> [${id}] ${text}`));
+  const results=await Promise.all(ids.map(async id=>{
+    if(!deviceMetadata.get(id)?.online)return `${id}: offline (skipped)`;
+    try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/cmd`,'POST',{cmd:parsed[1],arg:parsed[2]||''});
+      const out=d.out??d.error??L('device returned nothing','设备未返回结果');term(`[${id}] ${out}`);
+      return `${id}: ${d.ok?'✓':'✗'} ${out}`;}
+    catch(e){term(`[${id}] net error: ${e.message}`);return `${id}: ✗ ${e.message}`;}
+  }));
+  controlFeedback(`[${text}] → ${ids.length}${L(' dev',' 台')}\n`+results.join('\n'),results.every(r=>r.includes('✓')));
+  commandBusy=false;targetCapabilities();
+}
+function ctlCmd(text){return executeControlGroup(grpTargets('chkGrpHw'),text);}
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>ctlCmd(b.dataset.k));
+{const ctp=$('ctpRow');for(let i=0;i<12;i++){const b=document.createElement('button');b.textContent=i;b.dataset.k='test '+i;b.onclick=()=>ctlCmd(b.dataset.k);ctp.appendChild(b);}}
+
+// ---- real binary OTA; simulator manifests below are separate ----
+const otaName=s=>(L('x','zh')==='x'?{pending:'pending — waiting for device',requested:'requested check',offered:'firmware URL offered',downloading:'downloading',reboot_pending:'written, awaiting reboot confirm',succeeded:'succeeded (version confirmed)',failed:'failed',cancelled:'cancelled'}:{pending:'待设备上线/待下发',requested:'已请求设备检查',offered:'设备已领取固件地址',downloading:'下载中',reboot_pending:'写入完成，等待重启确认',succeeded:'升级成功（已确认运行版本）',failed:'失败',cancelled:'已取消'})[s]||s;
+function refreshOTASelection(){
+  const id=$('ctlDev').value,v=deviceMetadata.get(id),real=v?.transport==='mqtt'&&!v.simulated,keep=$('otaRelease').value;
+  const files=binaryReleases.filter(f=>!v?.hardware_version||(f.hardware_version===v.hardware_version&&f.hardware_profile===v.hardware_profile));
+  $('otaRelease').innerHTML='';files.forEach(f=>{const o=document.createElement('option');o.value=f.id;o.textContent=`${f.version} · HW${f.hardware_version} · ${f.sha256.slice(0,12)} · ${f.size}字节`; $('otaRelease').appendChild(o);});if(files.some(f=>f.id===keep))$('otaRelease').value=keep;
+  $('otaBatch').hidden=!features134;
+  $('otaAssign').disabled=!token||!real||!files.length;
+  $('otaUpload').disabled=!token||otaUploading;
+  $('otaTaskTarget').textContent=real?`${L('target','目标')}: ${id} · ${L('now','当前')}${v.fw} · HW${v.hardware_version} · ${v.online?L('online, can upgrade now','在线，可立即请求升级'):L('offline, task waits for device','离线，任务等待设备上线')}`:L('select a bound real device first','请先选择当前账号绑定的真实设备');
+  if(lastOTATarget!==id){lastOTATarget=id;$('otaTaskStatus').textContent='';$('otaCancel').style.display='none';if(v?.hardware_version)$('otaHardware').value=v.hardware_version;refreshOTATasks();}
+}
+async function loadBinaryReleases(){if(!token)return;try{const d=await api('/api/eviyos/ota/firmwares','GET');if(d.ok){binaryReleases=d.firmwares||[];refreshOTASelection();}}catch(e){$('otaUploadStatus').textContent=L('firmware list read failed: ','读取固件列表失败：')+e.message;}}
+$('otaUpload').onclick=async()=>{
+  const file=$('otaBin').files[0];if(!file)return $('otaUploadStatus').textContent=L('choose an app .bin file','请选择应用 .bin 文件');
+  const form=new FormData();form.append('file',file);form.append('hardware_version',$('otaHardware').value);form.append('notes',$('otaNotes').value);form.append('confirm_hardware',String($('otaManualHardware').checked));
+  otaUploading=true;refreshOTASelection();$('otaUploadStatus').textContent=L('uploading and verifying image…','正在上传并验证镜像…');
+  try{const r=await fetch('/api/eviyos/ota/firmwares',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});const d=await r.json();if(!d.ok)throw Error(d.error||'上传失败');const f=d.firmware;$('otaUploadStatus').textContent=`${L('uploaded, not yet dispatched','上传成功，尚未下发')}\n${L('sw','软件')}${f.version} · ${L('hw','硬件')}${f.hardware_version} · ${f.size}${L(' bytes','字节')}\nMD5 ${f.md5}\nSHA256 ${f.sha256}\n${L('hw info: ','硬件信息：')}${f.hardware_source==='embedded'?L('embedded manifest verified','镜像内置清单已验证'):L('manually confirmed','用户人工确认')}`;await loadBinaryReleases();$('otaRelease').value=f.id;}
+  catch(e){$('otaUploadStatus').textContent=L('upload failed: ','上传失败：')+e.message;}
+  finally{otaUploading=false;refreshOTASelection();}
+};
+$('otaAssign').onclick=async()=>{
+  const id=$('ctlDev').value,f=binaryReleases.find(f=>f.id===$('otaRelease').value);if(!id||!f)return;
+  if(!confirm(`${L('confirm upgrade','确认给')} ${id} ${L('to','升级到')} ${f.version} (HW${f.hardware_version})? ${L('device may download and reboot immediately.','设备可能立即下载并重启。')}`))return;
+  $('otaTaskStatus').textContent=L('creating task…','正在创建任务…');
+  try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-task`,'POST',{release_id:f.id});if(!d.ok)throw Error(d.error||L('create failed','创建失败'));await refreshOTATasks();}catch(e){$('otaTaskStatus').textContent=L('create failed: ','创建失败：')+e.message;}
+};
+async function refreshOTATasks(){const id=$('ctlDev').value,v=deviceMetadata.get(id);if(!token||v?.transport!=='mqtt'||v.simulated)return;
+  try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-tasks`,'GET');if(!d.ok)return;if(id!==$('ctlDev').value)return;const tasks=d.tasks||[];$('otaTaskStatus').textContent=tasks.length?tasks.map(t=>`${t.from_version} → ${t.target_version}：${otaName(t.status)}\n任务 ${t.id}${t.error?'\n'+t.error:''}`).join('\n\n'):L('no upgrade tasks','暂无升级任务');const pending=tasks.find(t=>t.status==='pending');$('otaCancel').style.display=pending?'inline-block':'none';$('otaCancel').dataset.taskId=pending?.id||'';}catch(e){$('otaTaskStatus').textContent=L('task read failed: ','读取任务失败：')+e.message;}}
+$('otaCancel').onclick=async()=>{const id=$('ctlDev').value,d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-cancel`,'POST',{task_id:$('otaCancel').dataset.taskId});if(!d.ok)$('otaTaskStatus').textContent=d.error;else refreshOTATasks();};
+setInterval(refreshOTATasks,3000);setInterval(loadBinaryReleases,15000);loadBinaryReleases();
+
+// ---- firmware OTA ----
+function loadFw(){api('/api/eviyos/firmwares','GET').then(d=>{
+  const s=$('fwSel');s.innerHTML='';(d.firmwares||[]).forEach(f=>{
+    const o=document.createElement('option');o.value=f.version;
+    o.textContent=f.version+' — '+(f.notes||'');s.appendChild(o);});});}
+$('btnOTA').onclick=()=>{const ids=grpTargets('chkGrpMedia','mediaDev').filter(id=>deviceMetadata.get(id)?.transport!=='mqtt'),ver=$('fwSel').value;
+  if(!ids.length)return term('no simulator control target selected');if(!ver)return;
+  ids.forEach(id=>{term(`> ota push ${ver} → ${id}`);
+    api(`/api/eviyos/devices/${id}/ota`,'POST',{version:ver}).then(d=>{
+      $('otaStat').textContent=d.ok?`pushed ${ids.length} — flashing…`:'ERR '+(d.error||'');
+      if(d.ok)pollOTA(id,ver);});});};
+function pollOTA(id,ver){const t0=Date.now();
+  const iv=setInterval(()=>{api(`/api/eviyos/devices/${id}/events`,'GET').then(d=>{
+    const evs=(d.events||[]).filter(e=>e.event.startsWith('ota_'));
+    const ev=evs[0];
+    if(ev){$('otaStat').textContent=ev.event+' '+(ev.data||'');
+      if(['ota_done','ota_fail'].includes(ev.event)){clearInterval(iv);
+        if(ev.event==='ota_done')setTimeout(refresh,4000);}}
+    if(Date.now()-t0>40000)clearInterval(iv);});},1500);}
+
+// Batch tasks retain individual results and require a preflight review.
+let otaBatchID='';
+$('otaBatch').onclick=async()=>{
+ const ids=[...grpChecked],release_id=$('otaRelease').value;
+ if(!ids.length||!release_id)return term('请选择设备和固件');
+ const input={device_ids:ids,release_id,preview:true};
+ try{
+  const preview=await api('/api/eviyos/ota/batches','POST',input);
+  if(!preview.ok)throw Error(preview.error||'预检失败');
+  const review=preview.results.map(x=>`${x.device_id}: ${x.state}${x.error?' — '+x.error:''}`).join('\n');
+  if(!confirm(review+'\n\n为可升级设备建立任务？离线设备等待上线。'))return;
+  const result=await api('/api/eviyos/ota/batches','POST',{...input,preview:false,request_id:crypto.randomUUID()});
+  if(!result.ok)throw Error(result.error||'批量创建失败');
+  otaBatchID=result.batch_id;await refreshOTABatch();
+ }catch(e){$('otaTaskStatus').textContent=e.message;}
+};
+async function refreshOTABatch(){if(!otaBatchID)return;try{
+ const d=await api('/api/eviyos/ota/batches/'+otaBatchID,'GET');if(!d.ok)return;
+ $('otaTaskStatus').textContent=d.results.map(x=>`${x.device_id}: ${otaName(x.state)}${x.error?' — '+x.error:''}`).join('\n');
+ if(d.results.some(x=>['pending','requested','offered','downloading','reboot_pending'].includes(x.state)))setTimeout(refreshOTABatch,3000);
+ }catch(e){$('otaTaskStatus').textContent=e.message;}}
+
+// ---- video library ----
+let vids=[];
+const devFiles=new Map(); // deviceID -> {set:Set(names on device), ts}
+const devHas=(id,name)=>{const e=devFiles.get(id);
+  return !e?'?':(e.set.has(name)||e.set.has(name+'.bin')?'✓':'✗');}
+async function ensureDevFiles(ids){ // lazily fetch each target's inventory (60s cache)
+  for(const id of ids){const e=devFiles.get(id);
+    if(e&&Date.now()-e.ts<60000)continue;
+    try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/media`,'GET');
+      if(d&&d.ok!==false)devFiles.set(id,{set:new Set((d.files||[]).map(f=>f.name)),ts:Date.now()});}catch(e){}}}
+function mediaTargets(){return grpTargets('chkGrpMedia','mediaDev');}
+function badgeHTML(ids,name){return ids.map(id=>{const h=devHas(id,name);
+  return `<span title="${id}: ${h==='✓'?'has it':'missing on device'}" style="color:${h==='✓'?'#8fce9f':h==='✗'?'#e94560':'#667'}">${id.slice(-4)}${h}</span>`;}).join(' ');}
+function renderVidBadges(){document.querySelectorAll('#vidList>div[data-name]').forEach(r=>{
+  r.querySelector('.vbadges').innerHTML=badgeHTML(mediaTargets(),r.dataset.name);});}
+function renderVidList(){
+  const box=$('vidList');box.innerHTML='';
+  vids.forEach(v=>{const r=document.createElement('div');r.className='row';r.style.margin='3px 0';r.dataset.name=v.name;
+    r.innerHTML=`<input type="checkbox" class="vidChk" data-n="${escapeHTML(v.name)}" checked style="margin:0 4px 0 0">
+      <span class="mini" style="flex:1"><b style="color:#8fb3ff">${v.name}</b> ${v.desc||''} · ${v.frames}f @${v.fps}fps</span>
+      <label class="mini"><input type="checkbox" class="playAfter">下载后播放</label><span class="mini vbadges">${badgeHTML(mediaTargets(),v.name)}</span>
+      <span class="mini vprog" style="min-width:64px;text-align:right"></span>
+      <a class="mini" href="/videos/${encodeURIComponent(v.name)}.bin" download="${escapeHTML(v.name)}.bin" title="download to computer" style="margin-right:6px">⬇</a>
+      <button class="primary pushVideo" style="font-size:11px;padding:2px 8px">Push to device</button><button class="cancelVideo" hidden>取消下载</button>`;
+    r.querySelector('.pushVideo').onclick=()=>pushVid(v.name,r);r.mediaJobs=new Map();r.querySelector('.cancelVideo').onclick=async()=>{for(const [id,task_id]of r.mediaJobs){const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/media-cancel`,'POST',{task_id});term(`[${id}] ${d.ok?'已请求取消':d.error}`);}};
+    box.appendChild(r);});
+  ensureDevFiles(mediaTargets()).then(renderVidBadges);}
+function loadVids(){api('/api/eviyos/videos','GET').then(d=>{
+  vids=d.videos||[];const ss=$('strVid');ss.innerHTML='';
+  vids.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name;ss.appendChild(o);});
+  renderVidList();});}
+async function pushVid(name,row){
+  const all=grpTargets('chkGrpMedia','mediaDev'),ids=all.filter(id=>deviceMetadata.get(id)?.transport!=='mqtt');
+  for(const id of all.filter(id=>deviceMetadata.get(id)?.transport==='mqtt')) await pushRealVideo(id,name,row);
+  const skipped=all.length-ids.length;
+  if(!ids.length)return;
+  const prog=row?row.querySelector('.vprog'):null;
+  for(const id of ids){
+    term(`> video push ${name} → ${id}`);
+    const poll=setInterval(async()=>{try{
+      const p=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/video-progress`,'GET');
+      if(p&&p.name===name&&p.total&&prog)prog.textContent=`→${id.slice(-4)} ${Math.round(p.sent*100/p.total)}%`;}catch(e){}},400);
+    let d;
+    for(let t=0;t<3;t++){ // retry on flaky link / mid-push disconnect
+      d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/video`,'POST',{name});
+      if(d.ok||!/(offline|link lost|timeout)/i.test(d.error||''))break;
+      if(prog)prog.textContent=`↻${id.slice(-4)} retry ${t+1}`;
+      await new Promise(r=>setTimeout(r,5000));}
+    clearInterval(poll);
+    if(d.ok){const e=devFiles.get(id);if(e){e.set.add(name);e.set.add(name+'.bin');}
+      if(prog)prog.textContent=`✓${id.slice(-4)}`;renderVidBadges();
+      term(`[${id}] ✓ stored ${d.frames}f — "play ${name}"`);}
+    else{if(prog)prog.textContent=`✗${id.slice(-4)}`;term(`[${id}] ERR `+(d.error||''));}}}
+
+async function pushRealVideo(id,name,row){
+ const prog=row?.querySelector('.vprog');
+ try{
+  if(!deviceMetadata.get(id)?.capabilities?.includes('https_sd_download_v1'))throw Error('设备需先升级到 1.3.4');
+  const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/media-download`,'POST',{name,play_after:!!row?.querySelector('.playAfter')?.checked});
+  if(!d.ok)throw Error(d.error||'下载任务失败');
+  const job=d.task.id;if(row){row.mediaJobs.set(id,job);row.querySelector('.cancelVideo').hidden=false;}
+  if(prog)prog.textContent='下载已请求';
+  const poll=async()=>{try{
+   const state=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/media-download`,'GET'),t=state.task;
+   if(!state.ok||!t||t.id!==job)return;
+   if(prog)prog.textContent=`${id.slice(-4)} ${t.state} ${Math.floor((t.received||0)*100/t.asset.size)}%`;
+   if(['requested','downloading','cancel_requested'].includes(t.state)){setTimeout(poll,2000);return;}
+   if(row){row.mediaJobs.delete(id);row.querySelector('.cancelVideo').hidden=!row.mediaJobs.size;}
+   term(`[${id}] ${t.state}: ${t.asset.filename} ${t.error||''}`);
+   devFiles.delete(id);await ensureDevFiles([id]);renderVidBadges();
+  }catch(e){term(e.message);}};setTimeout(poll,1000);
+ }catch(e){if(prog)prog.textContent='失败';term(`[${id}] ${e.message}`);}
+}
+// ---- device-side video inventory (GET /devices/{id}/media → firmware `videos` cmd) ----
+async function syncDevVids(id){
+  const stat=$('devVidStat');
+  // group mode (chkGrpHw on, multiple checked): fetch every checked device, intersect.
+  const targets=grpTargets('chkGrpHw');
+  const ids=targets.length?targets:(id?[id]:[]);
+  if(!ids.length){stat.textContent='pick a device first';return;}
+  stat.textContent=ids.length>1?`${L('syncing','同步中')} ${ids.length} ${L('devices…','台设备…')}`:L('syncing…','同步中…');
+  try{const lists=await Promise.all(ids.map(x=>apiRetry(`/api/eviyos/devices/${encodeURIComponent(x)}/media`,'GET').catch(()=>null)));
+    ids.forEach((x,i)=>{const d=lists[i];
+      if(d&&d.ok!==false)devFiles.set(x,{set:new Set((d.files||[]).map(f=>f.name)),ts:Date.now()});});
+    const good=lists.filter(d=>d&&d.ok);
+    if(!good.length){stat.textContent=L('query failed','查询失败');lastDevFiles=[];renderDevVidList();$('syncFile').innerHTML='';refreshSyncTargets();return;}
+    let files;
+    if(ids.length>1){ // only videos present on EVERY responding device
+      const sets=good.map(d=>new Set((d.files||[]).map(f=>f.name)));
+      const common=[...sets[0]].filter(n=>sets.every(s=>s.has(n)));
+      files=common.map(n=>{const srcs=good.flatMap(d=>d.files.filter(f=>f.name===n));
+        return {name:n,src:srcs[0]?.src,playing:srcs.some(f=>f.playing)};});
+    } else files=good[0].files||[];
+    lastDevFiles=files;lastDevId=ids[0];renderDevVidList();
+    const keep=$('syncFile').value;$('syncFile').innerHTML='';
+    lastDevFiles.forEach(f=>{const option=document.createElement('option');option.value=option.textContent=f.name;$('syncFile').appendChild(option);});
+    if([...$('syncFile').options].some(o=>o.value===keep))$('syncFile').value=keep;refreshSyncTargets();
+    renderVidBadges();
+    const trunc=lists.find(d=>d&&d.truncated);
+    stat.textContent=(trunc?'⚠ 列表已截断，仅显示完整收到的文件。 ':'')+
+      `${files.length} ${L('file(s)','个文件')}${ids.length>1?` ${L('common to','共有于')} ${good.length}/${ids.length} ${L('devices','台设备')}`:` ${L('on device','设备上')}`} · ${new Date().toLocaleTimeString()}`;
+  }catch(e){stat.textContent=L('sync failed: ','同步失败：')+e.message;}
+}
+$('btnDevVids').onclick=()=>syncDevVids($('ctlDev').value);
+
+// ---- device file list rendering + ops (rename/del via cmd relay on the synced device) ----
+let lastDevFiles=[],lastDevId=null;
+function renderDevVidList(){
+  const q=($('devVidSearch').value||'').toLowerCase();
+  const box=$('devVidList');box.innerHTML='';
+  lastDevFiles.filter(f=>!q||f.name.toLowerCase().includes(q)).forEach(f=>{
+    const r=document.createElement('div');r.className='row';r.style.margin='2px 0';
+    r.innerHTML=`<span class="mini" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${f.playing?'▶ ':''}<b style="color:#8fb3ff">${escapeHTML(f.name)}</b> <span style="color:#667">${f.src||''}</span></span>
+      <button style="font-size:11px;padding:2px 8px">play</button>
+      <button class="pullBtn" style="font-size:11px;padding:2px 8px" title="pull file off device → download">⬇</button>
+      <button class="renBtn" style="font-size:11px;padding:2px 6px" title="rename on device">✎</button>
+      <button class="delBtn warn" style="font-size:11px;padding:2px 6px" title="delete on device">✕</button>`;
+    r.querySelector('button').onclick=()=>executeControlGroup(grpTargets('chkGrpHw'),'play '+f.name);
+    r.querySelector('.pullBtn').onclick=()=>pullVid(f.name);
+    r.querySelector('.renBtn').onclick=()=>devFileRename(f.name);
+    r.querySelector('.delBtn').onclick=()=>devFileDel(f.name);
+    box.appendChild(r);});}
+$('devVidSearch').oninput=renderDevVidList;
+
+// ---- WiFi provisioning: ordered AP list (≥5 rows), applied to target group ----
+function wifiAddRow(ssid='',pass='',disabled=false){
+  const box=$('wifiRows');
+  if(box.children.length>=10)return;
+  const r=document.createElement('div');r.className='row';r.style.margin='3px 0';
+  r.innerHTML=`<span class="mini" style="width:18px;color:#667">${box.children.length+1}.</span>
+    <input class="wssid" placeholder="SSID" value="${escapeHTML(ssid)}" size="14" style="font-size:12px;padding:3px 6px" ${disabled?'disabled':''}>
+    <input class="wpass" type="text" placeholder="password" value="${escapeHTML(pass)}" size="12" style="font-size:12px;padding:3px 6px" ${disabled?'disabled':''}>
+    <button class="wdel warn" style="font-size:11px;padding:2px 6px" title="remove row" ${disabled?'disabled':''}>✕</button>`;
+  r.querySelector('.wdel').onclick=()=>{r.remove();[...box.children].forEach((x,i)=>x.firstElementChild.textContent=(i+1)+'.');};
+  box.appendChild(r);}
+// re-render the editor: `aps` fills the rows; `disabled` greys everything out
+// (group mode with no config common to all selected devices)
+function wifiRowSet(aps,disabled){
+  const box=$('wifiRows');box.innerHTML='';box.style.opacity=disabled?'.45':'';
+  const n=Math.max(5,Math.min(10,aps.length));
+  for(let i=0;i<n;i++){const ap=aps[i]||{};wifiAddRow(ap.ssid||'',ap.pass||'',disabled);}
+  $('btnWifiAdd').disabled=disabled;$('btnWifiSend').disabled=disabled;}
+let wifiSeq=0,wifiInit=false;
+// auto-read each target's stored AP list (wifi_get) and show what is common:
+// single device → its own list; group → only identical {ssid,pass} entries on
+// every device; nothing common → greyed out until a single device is picked.
+// Each call bumps wifiSeq — a newer selection supersedes stale in-flight reads.
+async function wifiLoad(){
+  const stat=$('wifiStat'),seq=++wifiSeq;
+  // group mode with nothing checked = no target: empty, greyed out
+  if(($('chkGrpHw').checked&&!grpChecked.size)||!grpTargets('chkGrpHw').length){
+    wifiRowSet([],true);stat.textContent=L('no device selected','未选择设备');return;}
+  const ids=grpTargets('chkGrpHw');
+  stat.textContent=L('reading from device…','正在读取设备配置…');
+  const lists=await Promise.all(ids.map(async id=>{
+    let aps=null;
+    try{const d=await apiRetry(`/api/eviyos/devices/${encodeURIComponent(id)}/cmd`,'POST',{cmd:'wifi_get'},3,4000);
+      const m=(d.out||d.rsp?.out||'').match(/WIFICFG (\{.*\})/);
+      if(m)aps=JSON.parse(m[1]).aps||[];}catch(e){}
+    return aps;}));
+  if(seq!==wifiSeq)return; // selection changed while reading — discard
+  const known=lists.every(l=>l!==null),single=lists.length===1;
+  let common=[];
+  if(known&&lists.length){
+    common=lists[0].filter(ap=>lists.every(l=>l.some(x=>x.ssid===ap.ssid&&x.pass===ap.pass)));}
+  // single device → always editable (empty list = blank rows to fill in);
+  // group → greyed out unless a config is common to every selected device.
+  const disabled=!single&&(!known||!common.length);
+  wifiRowSet(common,disabled);
+  stat.textContent=!known&&single?L('read unsupported — enter APs to provision','设备不支持读取——直接填入要下发的 AP'):
+    !known?`wifi_get unsupported on ${lists.filter(l=>l===null).length}/${lists.length} device(s)`:
+    !common.length&&!single?`${lists.length} ${L('devices selected, no config in common — uncheck others to edit a single device','台设备已勾选，没有共同配置——取消勾选其它设备后可编辑单台')}`:
+    !common.length?L('list empty — enter APs to provision','设备列表为空——填入要下发的 AP'):
+    `${common.length} ${L('common AP(s)','条共同 AP')}`+(!single?` / ${lists.length} ${L('devices','台')}`:'');}
+wifiRowSet([],false);
+$('btnWifiAdd').onclick=()=>wifiAddRow();
+$('btnWifiSend').onclick=async()=>{
+  const aps=[...document.querySelectorAll('#wifiRows>div')].map(r=>({
+    ssid:r.querySelector('.wssid').value.trim(),pass:r.querySelector('.wpass').value}))
+    .filter(ap=>ap.ssid);
+  const stat=$('wifiStat');
+  if(!aps.length){stat.textContent=L('enter at least one SSID','至少填一个 SSID');return;}
+  const ids=grpTargets('chkGrpHw');
+  if(!ids.length){stat.textContent='no control target selected';return;}
+  stat.textContent=`${L('sending','下发')} ${aps.length} AP → ${ids.length} ${L('device(s)…','台设备…')}`;
+  let ok=0;for(const id of ids){
+    term(`> wifi ${aps.length}AP → ${id}: ${aps.map(a=>a.ssid).join(' , ')}`);
+    const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/wifi`,'POST',{aps});
+    if(d.ok){ok++;term(`[${id}] ✓ trying sequence…`);}else term(`[${id}] ERR `+(d.error||''));}
+  stat.textContent=`${ok}/${ids.length} ${L('accepted','已接受')} · ${aps.length} APs`;
+  if(ok)setTimeout(wifiLoad,1500);};
+function devFileCmd(id,body,desc){return api(`/api/eviyos/devices/${encodeURIComponent(id)}/cmd`,'POST',body)
+  .then(d=>{const out=d.out||d.rsp?.out||'';
+    const ok=d.ok&&d.rsp?.ok!==false&&!/^(error|unknown)/i.test(out);
+    term(`[${id}] ${desc}: `+(out||d.error||''));return ok;})
+  .catch(e=>{term(`[${id}] ${desc} ERR `+e.message);return false;});}
+function devFileRename(oldName){
+  const ids=grpTargets('chkGrpHw');if(!ids.length)return;
+  const nn=prompt(L(`Rename "${oldName}" to:`,`重命名 "${oldName}" 为：`),oldName);
+  if(!nn||nn===oldName)return;
+  Promise.all(ids.map(id=>devFileCmd(id,{cmd:'rename',arg:oldName+' '+nn},'rename')))
+    .then(()=>{devFiles.clear();syncDevVids(ids[0]);});}
+function devFileDel(name){
+  const ids=grpTargets('chkGrpHw');if(!ids.length)return;
+  if(!confirm(L(`Delete "${name}" from ${ids.length} device(s)?`,`确定从 ${ids.length} 台设备删除 "${name}"？`)))return;
+  Promise.all(ids.map(id=>devFileCmd(id,{cmd:'del',arg:name},'del')))
+    .then(()=>{devFiles.clear();syncDevVids(ids[0]);});}
+$('chkAllVids').onchange=e=>{document.querySelectorAll('.vidChk').forEach(c=>c.checked=e.target.checked);};
+
+// pull a file off device(s) → browser download. Respects chkGrpHw group.
+async function pullVid(name){
+  const ids=grpTargets('chkGrpHw');
+  if(!ids.length)return term('no control target selected');
+  for(const id of ids){
+    if(deviceMetadata.get(id)?.transport==='mqtt'){term(`[${id}] `+L('pull: real-fw pull not implemented yet','拉取：真机固件暂未实现'));continue;}
+    term(`> pull ${name} ← ${id}`);
+    try{const r=await fetch(`/api/eviyos/devices/${encodeURIComponent(id)}/video-pull`,{method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({name})});
+      if(!r.ok){const d=await r.json().catch(()=>({error:'HTTP '+r.status}));term(`[${id}] ERR `+(d.error||''));continue;}
+      const blob=await r.blob(),a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);
+      term(`[${id}] ✓ ${name} (${blob.size}B) — downloaded`);}
+    catch(e){term(`[${id}] ERR `+e.message);}}}
+
+// batch ops on checked library videos
+$('btnPushSel').onclick=()=>{const sel=[...document.querySelectorAll('.vidChk:checked')].map(c=>c.dataset.n);
+  if(!sel.length)return term('no library video checked');sel.forEach(n=>pushVid(n));};
+$('btnDlSel').onclick=()=>{const sel=[...document.querySelectorAll('.vidChk:checked')].map(c=>c.dataset.n);
+  if(!sel.length)return term('no library video checked');
+  sel.forEach((n,i)=>setTimeout(()=>{const a=document.createElement('a');a.href='/videos/'+encodeURIComponent(n)+'.bin';a.download=n+'.bin';a.click();},i*300));};
+
+// ---- video upload: any format → server ffmpeg → 320x80 gray raw frames ----
+$('btnUpVid').onclick=async()=>{
+  const files=[...$('upVidFile').files];
+  if(!files.length){$('upVidStat').textContent=L('pick a video file','请选择视频文件');return;}
+  $('btnUpVid').disabled=true;
+  let done=0,fails=0;
+  for(const f of files){
+    const form=new FormData();form.append('file',f);
+    // explicit name only applies to single-file uploads; multi derives per-file
+    if(files.length===1&&$('upVidName').value)form.append('name',$('upVidName').value);
+    form.append('fps',$('upVidFps').value||'8');
+    $('upVidStat').textContent=`[${done+fails+1}/${files.length}] ${f.name} — `+L('uploading & transcoding…','上传并转码中…');
+    try{const r=await fetch('/api/eviyos/videos/upload',{method:'POST',
+      headers:{Authorization:'Bearer '+token},body:form});
+      const d=await r.json();
+      if(d.ok){done++;term(`✓ ${d.name}: ${d.frames}f @${d.fps}fps — ${L('in library','已入库')}`);}
+      else{fails++;term(`✗ ${f.name}: `+(d.error||'upload failed'));}}
+    catch(e){fails++;term(`✗ ${f.name}: `+e.message);}}
+  $('upVidStat').textContent=`${done} ok${fails?` · ${fails} failed`:''}`;
+  loadVids();$('upVidFile').value='';$('upVidName').value='';$('btnUpVid').disabled=false;
+};
+
+// ---- live streaming: library video → raw frames → device, in real time ----
+// capped at STR_FPS (real HW budget ~15fps; keep it gentle for WiFi+SPI chain)
+const STR_FPS=8;
+let streaming=false,strT=null,strFrames=[],strIdx=0,strFps=STR_FPS;
+const sp=$('strPrev').getContext('2d');
+function drawPreview(f){sp.fillStyle='#000';sp.fillRect(0,0,640,160);
+  for(let y=0;y<80;y++)for(let x=0;x<320;x++){const v=f[y*320+x];if(v){
+    sp.fillStyle=`rgb(${v},${v},${v})`;sp.fillRect(x*2,y*2,2,2);}}}
+function stopStream(){if(strT){clearInterval(strT);strT=null;}
+  streaming=false;$('btnStream').textContent='Start stream';
+  $('strStat').textContent='stopped';}
+async function loadStreamFrames(name){
+  const src=(vids.find(v=>v.name===name)||{}).fps||12;
+  const r=await fetch('/videos/'+name+'.bin');
+  if(!r.ok)throw new Error('video fetch HTTP '+r.status);
+  const u=new Uint8Array(await r.arrayBuffer());
+  strFrames=[];for(let o=0;o+25600<=u.length;o+=25600)strFrames.push(u.slice(o,o+25600));
+  if(!strFrames.length)throw new Error('video has no frames');
+  strFps=Math.min(src,STR_FPS); // cap fps — see finding: real HW ≈15fps max
+  strIdx=0;}
+function startStreamTimer(ids){clearInterval(strT);
+  strT=setInterval(()=>{if(!strFrames.length)return;const f=strFrames[strIdx];
+    drawPreview(f);
+    ids.forEach(id=>fetch(`/api/eviyos/devices/${id}/frame`,{method:'POST',
+      headers:{Authorization:'Bearer '+token},body:f}));
+    strIdx=(strIdx+1)%strFrames.length;
+    $('strStat').textContent=`${$('strVid').value} frame ${strIdx}/${strFrames.length} @ ${strFps}fps → ${ids.join(',')}`;
+  },1000/strFps);}
+$('btnStream').onclick=async()=>{
+  const ids=grpTargets('chkGrpMedia','mediaDev');
+  if(streaming){stopStream();return;}
+  if(!ids.length){term('no control target selected');$('strStat').textContent='pick a device first';return;}
+  const name=$('strVid').value;if(!name){$('strStat').textContent='no video in library';return;}
+  $('strStat').textContent='loading '+name+'…';$('btnStream').disabled=true;
+  try{await loadStreamFrames(name);}catch(e){
+    $('strStat').textContent='load failed: '+e.message;$('btnStream').disabled=false;return;}
+  $('btnStream').disabled=false;
+  streaming=true;$('btnStream').textContent='Stop stream';
+  startStreamTimer(ids);};
+// switching the source while streaming hot-swaps the frames
+$('strVid').onchange=async()=>{if(!streaming)return;const name=$('strVid').value;
+  $('strStat').textContent='switching to '+name+'…';
+  try{await loadStreamFrames(name);startStreamTimer(grpTargets('chkGrpMedia','mediaDev'));}
+  catch(e){$('strStat').textContent='load failed: '+e.message;}};
+
+// ---- keystone / projection angle ----
+const ksv=()=>({top:+$('ksT').value/100,bottom:+$('ksB').value/100,
+  left:+$('ksL').value/100,right:+$('ksR').value/100});
+$('btnKs').onclick=()=>{const ids=grpTargets('chkGrpMedia','mediaDev').filter(id=>deviceMetadata.get(id)?.transport!=='mqtt');
+  if(!ids.length)return term('no simulator control target selected');
+  ids.forEach(id=>api(`/api/eviyos/devices/${id}/keystone`,'POST',{ks:ksv()}).then(d=>
+    term(`[${id}] `+(d.ok?`keystone ${JSON.stringify(ksv())} (needs fw≥1.4.0)`:'ERR '+(d.error||'')))));};
+$('btnKsR').onclick=()=>{['ksT','ksB','ksL','ksR'].forEach(i=>$(i).value=0);$('btnKs').click();};
+
+loadFw();loadVids();
+
+// ---- i18n: EN ↔ 中文 toggle ----
+const ZH={
+ 'user side — bind devices, send commands, draw on the LED matrix ·':'用户侧 — 绑定设备、发送命令、在 LED 矩阵上涂鸦 ·',
+ 'open':'打开','/sim':'/sim','in another tab for hardware simulators':'页以运行硬件模拟器',
+ 'username':'用户名','password':'密码','Register':'注册','Login':'登录','Logout':'退出登录','logged in':'已登录',
+ 'My devices':'我的设备','refresh':'刷新','device':'设备','fw':'固件','playing':'播放中','rssi':'信号','temp':'温度',
+ 'logs':'日志','unbind':'解绑','mine':'我的','bind':'绑定',
+ 'Bind a device':'绑定设备','Bind':'绑定','no pending bind requests':'暂无待绑定请求',
+ 'All registered devices':'全部已注册设备',
+ 'Command console →':'命令控制台 →','cloud → device → rsp round trip':'云端 → 设备 → 响应回环',
+ 'Send':'发送',
+ 'Draw pad →':'涂鸦画板 →','cloud relays raster ops to device matrix':'云端将光栅指令转发到设备矩阵',
+ 'brush':'笔刷','level':'亮度','Clear':'清空','Text…':'文字…',
+ 'Hardware control →':'硬件控制 →',
+ '⚡ Power / mode':'⚡ 电源 / 模式','On':'开机','Off':'关机','Limp':'降级','White':'白屏','Reboot':'重启',
+ '🎬 Playback':'🎬 播放控制','list':'列表','playmode':'播放模式',
+ 'Test patterns':'测试图案','(device rejects beyond its fw range)':'（超出固件范围会被设备拒绝）',
+ '🎚 Parameters':'🎚 参数','current':'电流','dimming':'调光','mirror':'镜像',
+ '🩺 Diagnostics':'🩺 诊断','☁ Network / binding':'☁ 网络 / 绑定','Request bind code':'请求绑定码',
+ 'Media & firmware':'媒体与固件','Push OTA':'推送 OTA','Push to device':'推送到设备',
+ 'Start stream':'开始推流','Stop stream':'停止推流','Apply':'应用','Reset':'重置',
+ 'top':'上','bottom':'下','left':'左','right':'右',
+ 'Firmware OTA':'固件 OTA','Video library':'视频库','Live stream':'实时推流',
+ 'Keystone / projection angle':'Keystone / 投影角度',
+ '— device requests a code on its side, it shows up below; or enter device_id directly':'— 设备端请求绑定码后显示在下方；也可直接输入 device_id',
+ '— every device that ever logged in; bind to control it':'— 所有登录过的设备；绑定后即可控制',
+ '选择已绑定且在线的设备；执行结果显示在下方':'硬件全部功能按钮化——以固件命令透传',
+ '— manifests apply to simulator only; real ESP32 uses HTTPS .bin via ota_check':'— 设备下载清单、刷写并重启以获得新功能',
+ '— push = download to device /sdcard':'— Push = 下载到设备 /sdcard',
+ '— real-time frames → device matrix (STREAM mode)':'— 实时帧 → 设备矩阵（STREAM 模式）',
+ '— real-time distortion correction on streamed image (needs fw ≥ 1.4.0)':'— 对推流画面实时畸变校正（需固件 ≥ 1.4.0）',
+ '6-digit code or device_id':'6位绑定码 或 device_id',
+ 'e.g. info, videos, play scroll.bin, test 4, white, mirror x, current 1':'如 info, videos, play scroll.bin, test 4, white, mirror x, current 1',
+ 'expires in':'剩余','pick a device first':'请先选择设备','no video in library':'视频库为空',
+ 'Broadcast to:':'组播目标：','Device videos':'设备端视频','Sync from device':'从设备同步',
+ '— files synced from the device itself (videos cmd)':'— 从设备自身同步的文件列表（videos 命令）',
+ 'not synced yet':'尚未同步','syncing…':'同步中…','play':'播放',
+};
+const PH={}; // placeholder translations keyed by original
+// native-Chinese strings → English (Codex merged UI added zh-native text)
+const ZH2EN={
+ '群组控制':'group ctl','选择已绑定且在线的设备；执行结果显示在下方':'pick a bound online device — results below',
+ '请选择设备后发送指令':'select a device, then send commands',
+ '真实设备固件 OTA':'Real-device firmware OTA',
+ '上传后只保存固件；选择设备并创建任务才会升级。当前目标与 Hardware control 一致。':'upload only stores the image; pick a device & create a task to upgrade. Same target as Hardware control.',
+ 'HW1.0.0 · 旧设备':'HW1.0.0 · legacy','HW2.0.0 · ToF/电机':'HW2.0.0 · ToF/motor',
+ '升级说明（可选）':'upgrade notes (optional)','上传应用 .bin':'upload app .bin',
+ '旧固件缺少硬件清单时，我已核实上述硬件型号':'I verified the HW model above (fw lacks embedded manifest)',
+ '创建任务并升级':'create task & upgrade','取消待下发任务':'cancel pending task',
+ '视频库与媒体控制':'Simulator media demo (not real-device OTA)',
+ '模拟器升级（JSON）':'upgrade sim (JSON)',
+ '— 从设备自身同步的文件列表（videos 命令）':'— files synced from the device itself (videos cmd)',
+ '从设备同步':'sync from device','尚未同步':'not synced yet',
+};
+function translateEl(e,l){
+ if(l==='zh'){
+  if(e.dataset.zh){e.textContent=e.dataset.zh;delete e.dataset.zh;return;}
+  if(e.childElementCount===0){const t=e.textContent.trim();
+   if(ZH[t]){if(!e.dataset.en)e.dataset.en=e.textContent;e.textContent=ZH[t];}}
+  else{[...e.childNodes].forEach(n=>{if(n.nodeType===3&&n.textContent.trim()){
+   if(n._zh){n.textContent=n._zh;delete n._zh;}
+   else if(ZH[n.textContent.trim()]){n._en=n.textContent;n.textContent=ZH[n.textContent.trim()];}}});}}
+ else{if(e.dataset.en){e.textContent=e.dataset.en;delete e.dataset.en;}
+  if(e.childElementCount===0){const t=e.textContent.trim();
+   if(ZH2EN[t]){e.dataset.zh=e.textContent;e.textContent=ZH2EN[t];}}
+  else{[...e.childNodes].forEach(n=>{if(n.nodeType===3&&n.textContent.trim()){
+   if(n._en){n.textContent=n._en;delete n._en;}
+   else if(ZH2EN[n.textContent.trim()]){n._zh=n.textContent;n.textContent=ZH2EN[n.textContent.trim()];}}});}}}
+function applyLang(l){localStorage.setItem('eviyos_lang',l);
+ document.querySelectorAll('label,button,.sub,.mini,th,option').forEach(e=>translateEl(e,l));
+ document.querySelectorAll('input[placeholder]').forEach(e=>{
+  if(l==='zh'&&ZH[e.placeholder]){e.dataset.phe=e.placeholder;e.placeholder=ZH[e.placeholder];}
+  else if(l==='en'&&e.dataset.phe){e.placeholder=e.dataset.phe;delete e.dataset.phe;}});
+ $('btnLang').textContent=l==='zh'?'EN':'中文';}
+$('btnLang').onclick=()=>applyLang(localStorage.getItem('eviyos_lang')==='zh'?'en':'zh');
+applyLang(localStorage.getItem('eviyos_lang')||'en');
+// re-apply after dynamic renders
+// translate only newly-added subtrees (cheap; no full-DOM scans, no flicker)
+let _langBusy=false;
+new MutationObserver(muts=>{if(_langBusy)return;
+  const lang=localStorage.getItem('eviyos_lang')||'en';
+  _langBusy=true;
+  muts.forEach(m=>m.addedNodes.forEach(n=>{
+   if(n.nodeType!==1)return;translateEl(n,lang);
+   if(n.querySelectorAll)n.querySelectorAll('label,button,.sub,.mini,th,option').forEach(e=>translateEl(e,lang));}));
+  _langBusy=false;
+}).observe(document.body,{childList:true,subtree:true});
+
+// ---- panel drag & drop reorder (⠿ handle; order persists) ----
+const PANEL_ORD='eviyos_panels2';let dragId=null;
+function savePanelOrder(){localStorage.setItem(PANEL_ORD,
+  JSON.stringify([...$('panels').children].map(p=>p.id)));}
+function loadPanelOrder(){try{const o=JSON.parse(localStorage.getItem(PANEL_ORD)||'[]');
+  o.forEach(id=>{const p=$(id);if(p&&p.parentElement===$('panels'))$('panels').appendChild(p);});}catch(e){}}
+document.querySelectorAll('#panels .drag').forEach(h=>{
+  h.addEventListener('dragstart',e=>{dragId=h.closest('.panel').id;e.dataTransfer.effectAllowed='move';});});
+$('panels').addEventListener('dragover',e=>{e.preventDefault();if(!dragId)return;
+  const t=e.target.closest('#panels>.panel');if(!t||t.id===dragId)return;
+  const r=t.getBoundingClientRect();
+  const after=(e.clientX>r.left+r.width/2)||(e.clientY>r.top+r.height/2);
+  t.parentNode.insertBefore($(dragId),after?t.nextSibling:t);});
+$('panels').addEventListener('drop',e=>e.preventDefault());
+document.addEventListener('dragend',()=>{dragId=null;savePanelOrder();});
+loadPanelOrder();
+</script></body></html>

@@ -1,0 +1,19 @@
+# build artifacts
+/eviyos-cloud
+*.exe
+*.log
+__pycache__/
+*.pyc
+
+# runtime data
+/data/
+/videos/*.bin
+
+# local sync snapshots
+/_server_sync/
+/_sync133/
+
+# macOS junk
+._*
+.DS_Store
+~$*

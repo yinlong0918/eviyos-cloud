@@ -1,0 +1,8 @@
+{
+  "version": "1.2.0",
+  "notes": "Baseline release: 9 test patterns, 4 built-in videos",
+  "patterns": 9,
+  "anims": ["scroll.bin", "bounce.bin", "rain.bin", "wave.bin"],
+  "hue": [255, 255, 235],
+  "features": []
+}

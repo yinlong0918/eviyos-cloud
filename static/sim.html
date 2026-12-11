@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>EVIYOS Hardware Simulator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'SF Mono',Consolas,monospace;background:#0b0f1a;color:#dde;padding:14px;max-width:1400px;margin:0 auto}
+h1{color:#e94560;font-size:18px}
+.sub{color:#667;font-size:12px;margin:4px 0 12px}
+.panel{background:#141b2e;border:1px solid #232c47;border-radius:8px;padding:12px;margin:8px 0}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+label{font-size:11px;color:#8899bb}
+input,select,button{background:#0f1830;color:#dde;border:1px solid #2a3555;border-radius:5px;padding:5px 8px;font:inherit;font-size:12px}
+button{cursor:pointer;background:#1c2a4d;transition:transform .04s,filter .04s,box-shadow .04s}button:hover{background:#253763}
+button:active:not(:disabled){transform:translateY(1px);filter:brightness(.75);box-shadow:inset 0 1px 4px rgba(0,0,0,.55)}
+button.primary{background:#e94560;border-color:#e94560;color:#fff}button.primary:active:not(:disabled){background:#c73250;filter:none}
+button.warn{background:#6b3a1d;border-color:#6b3a1d}
+button.clicked,a.clicked{transform:translateY(1px);filter:brightness(.7);box-shadow:inset 0 1px 4px rgba(0,0,0,.55)}
+button.primary.clicked{background:#c73250}
+button:disabled{opacity:.4;cursor:default}
+.grp{border:1px solid #232c47;border-radius:6px;padding:8px}
+.grp>label{display:block;margin-bottom:6px;color:#e94560;font-weight:bold}
+.dot{width:9px;height:9px;border-radius:50%;background:#555;display:inline-block}
+.dot.on{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+#farm{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px}
+.card{background:#141b2e;border:2px solid #232c47;border-radius:8px;padding:10px;cursor:pointer}
+.card.sel{border-color:#e94560}
+.card canvas{width:100%;background:#000;border-radius:4px;image-rendering:pixelated;margin:6px 0}
+.badge{font-size:10px;padding:1px 7px;border-radius:9px;background:#1c2a4d;color:#8fb3ff}
+.badge.bound{background:#1d4d2c;color:#8fce9f}
+.badge.stream{background:#4d1d45;color:#e39fff}
+#matrix{width:100%;background:#000;border:1px solid #232c47;border-radius:6px;image-rendering:pixelated}
+#log{height:160px;overflow-y:auto;font-size:11px;white-space:pre-wrap;color:#9ab;background:#000;border-radius:6px;padding:6px;margin-top:8px}
+#log .in{color:#7fd4ff}#log .out{color:#8fce9f}#log .sys{color:#e9b45f}
+.tel{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;font-size:11px}
+.tel b{display:block;color:#e94560;font-size:14px}
+.codebox{background:#0f1830;border:1px dashed #e94560;border-radius:8px;padding:10px;text-align:center}
+.codebox .code{font-size:34px;letter-spacing:8px;color:#fff;font-weight:bold}
+.codebox .ttl{color:#e9b45f;font-size:12px}
+.layout{display:grid;grid-template-columns:1fr 380px;gap:10px}
+@media(max-width:1100px){.layout{grid-template-columns:1fr}}
+</style></head><body>
+<div class="row"><h1 style="margin-right:auto">EVIYOS Hardware Simulator</h1>
+  <span class="mini" style="align-self:center;color:#556">build 2026-12-04b</span>
+  <button id="btnLang" style="font-size:11px;padding:4px 10px">中文</button></div>
+<div class="sub">each card below IS a virtual GL001 device — it logs into the server, sends heartbeats,
+executes commands and projects onto its LED matrix. open <a href="/" style="color:#7fd4ff">the user console /</a> in another tab to control them.</div>
+
+<div class="panel"><div class="row">
+  <label>New device ID</label><input id="newId" value="" placeholder="EVIYOS-SIMxxxx" size="18">
+  <button id="btnAdd" class="primary">Add &amp; Connect</button>
+  <span class="sub" style="margin:0">tip: same ID on re-add keeps its secret (acts like the same physical device); "Remove" wipes it = factory reset</span>
+</div>
+<div class="row" style="margin-top:8px"><label>Known on server →</label><span id="registry"></span></div>
+</div>
+
+<div id="farm"></div>
+
+<div id="detail" style="display:none">
+<div class="layout"><div>
+<div class="panel">
+  <div class="row"><b id="dTitle" style="color:#e94560"></b><span id="dBadges"></span>
+    <span style="margin-left:auto"></span>
+    <button id="dDisc" class="warn">Disconnect</button></div>
+  <canvas id="matrix" width="1280" height="320" style="margin-top:8px"></canvas>
+  <div class="tel" style="margin-top:8px">
+    <div><b id="tMode">OFF</b><label>Mode</label></div>
+    <div><b id="tTemp">--</b><label>Top/Bot °C</label></div>
+    <div><b id="tRssi">--</b><label>RSSI</label></div>
+    <div><b id="tFrames">0</b><label>Frames sent</label></div>
+    <div><b id="tUp">0s</b><label>Uptime</label></div>
+    <div><b id="tCur">3</b><label>Current</label></div>
+  </div>
+</div>
+<div class="panel"><label>Device log (raw WS traffic)</label><div id="log"></div></div>
+</div>
+
+<div>
+<div class="panel grp"><label>⚡ Power / Display mode</label>
+  <div class="row">
+    <button data-c="normal">Power On</button><button data-c="off">Power Off</button>
+    <button data-c="limp">Limp</button><button data-c="white">White</button>
+  </div>
+</div>
+<div class="panel grp"><label>🎬 Playback (SD card videos)</label>
+  <div class="row"><select id="vidSel"></select><button id="btnPlay">▶ Play</button>
+  <button data-c="stop">⏹ Stop</button></div>
+  <div class="row" style="margin-top:6px">
+    <button data-c="prev">⏮ Prev</button><button data-c="next">⏭ Next</button>
+    <button data-c="pause">⏸ Pause</button><button data-c="resume">⏵ Resume</button>
+    <select id="pmSel"><option value="">playmode…</option><option>seq</option><option>random</option><option>single</option></select>
+  </div>
+</div>
+<div class="panel grp"><label>🧪 Test patterns</label>
+  <div class="row" id="tpRow"></div>
+</div>
+<div class="panel grp"><label>🎚 Parameters</label>
+  <div class="row"><label>current</label><span id="curRow"></span>
+    <label style="margin-left:8px">dimming</label><span id="dimRow"></span></div>
+  <div class="row" style="margin-top:6px"><label>mirror</label>
+    <button data-c="mirror off">off</button><button data-c="mirror x">x</button>
+    <button data-c="mirror y">y</button><button data-c="mirror xy">xy</button></div>
+</div>
+<div class="panel grp"><label>🩺 Diagnostics</label>
+  <div class="row">
+    <button data-c="info">info</button><button data-c="status">status</button>
+    <button data-c="temp">temp</button><button data-c="frames">frames</button>
+    <button data-c="device_id">device_id</button><button data-c="vstat">vstat</button>
+  </div>
+</div>
+<div class="panel grp"><label>☁ Cloud / Network</label>
+  <div class="row">
+    <button data-c="wifi_status">wifi_status</button><button data-c="ble_status">ble_status</button>
+    <button data-c="ota_status">ota_status</button><button data-c="ota_check">ota_check</button>
+  </div>
+</div>
+<div class="panel grp"><label>🔗 User binding</label>
+  <div class="row"><button id="btnBindReq" class="primary">Request bind code</button>
+    <span class="sub" style="margin:0">= physical "pair" button on device</span></div>
+  <div class="codebox" id="codeBox" style="display:none;margin-top:8px">
+    <label>show this code to the user (device projects it):</label>
+    <div class="code" id="codeVal"></div>
+    <div class="ttl" id="codeTtl"></div>
+    <button id="btnCopy" style="margin-top:6px">Copy code</button>
+  </div>
+</div>
+</div></div></div>
+
+<script>
+// universal press feedback: brief visible flash on every button/link click
+document.addEventListener('click',e=>{const b=e.target.closest('button,a');
+ if(!b||b.disabled)return;b.classList.add('clicked');setTimeout(()=>b.classList.remove('clicked'),180);},true);
+
+const W=320,H=80,FRAME=W*H;
+const CURR=[0.30,0.55,0.80,1.0];
+// fw 1.2.0 defaults; manifests from /fw/*.json override on OTA
+const FW_BASE={patterns:9,anims:['scroll.bin','bounce.bin','rain.bin','wave.bin'],
+ hue:[255,255,235],features:[]};
+const wsURL=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/device';
+const $=id=>document.getElementById(id);
+const devices=new Map(); let selId=null;
+
+// ---------- shared raster ops ----------
+function px(b,x,y,v){if(x>=0&&x<W&&y>=0&&y<H)b[y*W+x]=v}
+function line(b,x0,y0,x1,y1,v){let dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,e=dx+dy;
+ while(true){px(b,x0,y0,v);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}}
+function rect(b,x,y,w,h,v,f){if(f){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)px(b,i,j,v)}
+ else{line(b,x,y,x+w-1,y,v);line(b,x,y,x,y+h-1,v);line(b,x+w-1,y,x+w-1,y+h-1,v);line(b,x,y+h-1,x+w-1,y+h-1,v)}}
+function circle(b,cx,cy,r,v,f){for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){const d=x*x+y*y;
+ if(f?d<=r*r:(d<=r*r&&d>=(r-1)*(r-1)))px(b,cx+x,cy+y,v)}}
+const oc=document.createElement('canvas');oc.width=W;oc.height=H;
+const octx=oc.getContext('2d',{willReadFrequently:true});
+function drawText(b,text,size,x,y,v,clear){octx.fillStyle='#000';octx.fillRect(0,0,W,H);
+ octx.fillStyle='#fff';octx.font=`bold ${size}px monospace`;octx.textBaseline='top';
+ octx.fillText(text,x,y);const d=octx.getImageData(0,0,W,H).data;if(clear)b.fill(0);
+ for(let i=0;i<FRAME;i++)if(d[i*4]>80)b[i]=Math.max(b[i],v)}
+function applyOp(b,o){const v=o.v!==undefined?o.v:255;
+ switch(o.op){case 'px':px(b,o.x,o.y,v);break;case 'line':line(b,o.x0,o.y0,o.x1,o.y1,v);break;
+ case 'rect':rect(b,o.x,o.y,o.w,o.h,v,!!o.fill);break;case 'circle':circle(b,o.x,o.y,o.r,v,!!o.fill);break;
+ case 'fill':b.fill(v);break;case 'clear':b.fill(0);break;
+ case 'text':drawText(b,o.text||'',o.size||40,o.x||0,o.y||0,v,true);break}}
+
+function pattern(b,n){b.fill(0);switch(n){
+ case 0:b.fill(255);break;
+ case 1:for(let i=0;i<FRAME;i++)b[i]=((i%W)+(i/W|0))%2?255:0;break;
+ case 2:for(let i=0;i<FRAME;i++)b[i]=(i%W)%8<4?255:0;break;
+ case 3:for(let i=0;i<FRAME;i++)b[i]=(i/W|0)%8<4?255:0;break;
+ case 4:line(b,0,0,W-1,H-1,255);line(b,W-1,0,0,H-1,255);rect(b,0,0,W,H,255,false);break;
+ case 5:for(let i=0;i<FRAME;i++)b[i]=255-(i%W)*255/W|0;break;
+ case 6:circle(b,W/2,H/2,30,255,false);circle(b,W/2,H/2,20,255,false);circle(b,W/2,H/2,10,255,true);break;
+ case 7:rect(b,0,0,40,20,255,true);rect(b,W-40,0,40,20,255,true);rect(b,0,H-20,40,20,255,true);rect(b,W-40,H-20,40,20,255,true);break;
+ case 8:drawText(b,'TEST',48,W/2-60,14,255,true);break}}
+const anim={
+ 'scroll.bin':(b,f)=>{b.fill(0);drawText(b,'EVIYOS GL001  ',42,-((f*3)%(14*26)),18,255,false)},
+ 'bounce.bin':(b,f)=>{b.fill(0);const t=f*0.09;const bx=W/2+Math.sin(t)*(W/2-14),by=H/2+Math.abs(Math.sin(t*1.7))*(H/2-12);
+   circle(b,bx|0,by|0,11,255,true);circle(b,bx|0,by|0,13,80,false)},
+ 'wave.bin':(b,f)=>{b.fill(0);for(let x=0;x<W;x++){const y=H/2+Math.sin(x*0.11+f*0.12)*24;
+   for(let k=-2;k<=2;k++)px(b,x,(y+k)|0,255-Math.abs(k)*90)}},
+ 'rain.bin':b=>{for(let i=FRAME-1;i>=W;i--)b[i]=b[i-W];for(let x=0;x<W;x++)b[x]=Math.random()<0.06?200+Math.random()*55|0:0;
+   for(let i=0;i<FRAME;i++)b[i]=b[i]>14?b[i]-14:0},
+ 'stars.bin':(b,f)=>{b.fill(0);for(let i=0;i<160;i++){const sx=(i*73+f*(1+(i%3)))%W,sy=(i*37)%H;
+   px(b,sx,sy,60+((i+f)%3)*90)}},
+ 'tunnel.bin':(b,f)=>{b.fill(0);const cx=W/2,cy=H/2;
+   for(let r=4;r<60;r+=7){const rr=r+((f*2)%7);
+    for(let a=0;a<rr*4;a++){const t=a/(rr*4)*Math.PI*2;
+     px(b,cx+Math.cos(t)*rr*2.6,cy+Math.sin(t)*rr*0.9,Math.max(20,255-rr*4))}}}};
+
+// corner-pinch warp: ks {top,bottom,left,right} in [-1,1], >0 pulls edge inward.
+function warpXY(ks,x,y){const u=x/(W-1),v=y/(H-1);
+ const tlx=ks.top*0.4*W,tly=ks.left*0.4*H,trx=W-1-ks.top*0.4*W,try_=ks.right*0.4*H;
+ const blx=ks.bottom*0.4*W,bly=H-1-ks.left*0.4*H,brx=W-1-ks.bottom*0.4*W,bry=H-1-ks.right*0.4*H;
+ const tx=(1-u)*tlx+u*trx,ty=(1-u)*tly+u*try_,bx=(1-u)*blx+u*brx,by=(1-u)*bly+u*bry;
+ return[(1-v)*tx+v*bx,(1-v)*ty+v*by];}
+
+// ---------- SimDevice ----------
+class Sim{
+ constructor(id){this.id=id;this.ws=null;this.online=false;
+  this.secret=localStorage.getItem('eviyos_secret_'+id)||'';
+  this.mode='OFF';this.buf=new Uint8Array(FRAME);
+  this.playing=false;this.paused=false;this.playMode='seq';
+  this.vIndex=-1;this.vFrame=0;this.current=3;this.dimming=2;
+  this.mirrorX=false;this.mirrorY=false;this.framesSent=0;this.t0=Date.now();
+  this.bound=false;this.top=42;this.bot=37;this.rssi=-58;
+  this.code='';this.codeExp=0;this.logs=[];
+  this.fwVer='1.2.0-sim';this.man={...FW_BASE,anims:FW_BASE.anims.slice()};
+  this.lib=[];this.ks=null;this.rxV=null;this.vAcc=0;
+  this.delSet=new Set();this.renMap={}; // builtin file mgmt: deleted set + rename map (new→orig)
+  try{this.wifiAps=JSON.parse(localStorage.getItem('eviyos_wifi_'+id)||'[]');}catch(e){this.wifiAps=[];}
+  this.wifiSSID=null;
+  this.cv=document.createElement('canvas');this.cv.width=640;this.cv.height=160;}
+ allVideos(){return this.man.anims.filter(a=>!this.delSet.has(a)).concat(this.lib.map(v=>v.name));}
+ animOf(name){return anim[name]||anim[this.renMap[name]]||anim['scroll.bin'];}
+ log(dir,t){this.logs.push({dir,t});if(this.logs.length>300)this.logs.shift();if(this.id===selId)renderLog();}
+ send(o){if(!this.ws||this.ws.readyState!==1)return;const s=JSON.stringify(o);this.ws.send(s);this.log('out',s);}
+ connect(){if(this.ws&&(this.ws.readyState===0||this.ws.readyState===1))return;
+  this.wantLink=true;
+  this.log('sys','connecting '+wsURL);
+  const ws=new WebSocket(wsURL);this.ws=ws;
+  ws.binaryType='arraybuffer'; // sync binary handling: avoids Blob->arrayBuffer() race with video_end
+  ws.onopen=()=>this.send({type:'login',device_id:this.id,secret:this.secret,fw:this.fwVer,
+   ...(this.factoryReset?{factory_reset:true}:{})});
+  ws.onclose=()=>{this.online=false;clearInterval(this.hbT);this.log('sys','disconnected');this.refresh();
+   if(this.wantLink&&!this.reconT){this.reconT=setTimeout(()=>{this.reconT=null;this.connect();},3000);
+    this.log('sys','auto-reconnect in 3s (like real firmware would)');}};
+  ws.onerror=()=>this.log('sys','ws error');
+  ws.onmessage=ev=>this.onMsg(ev);}
+ disconnect(){this.wantLink=false;if(this.reconT){clearTimeout(this.reconT);this.reconT=null;}if(this.ws)this.ws.close();}
+ remove(){this.disconnect();localStorage.removeItem('eviyos_secret_'+this.id);
+  devices.delete(this.id);saveFarm();if(selId===this.id)hideDetail();renderFarm();}
+ onMsg(ev){if(typeof ev.data!=='string'){
+   const u=new Uint8Array(ev.data);
+   if(this.rxV){this.rxV.frames.push(u.slice(0,FRAME));
+    if(this.rxV.frames.length%20===0)this.send({type:'event',event:'video_rx',
+     data:{name:this.rxV.name,got:this.rxV.frames.length,of:this.rxV.need}});
+    return;}
+   this.enterStream();this.buf.set(u.subarray(0,FRAME));
+   this.framesSent++;this.log('in',`<binary frame ${u.length}B>`);this.refresh();return;}
+  this.log('in',ev.data);const m=JSON.parse(ev.data);
+  if(m.type==='login_ok'){if(m.secret){this.secret=m.secret;
+     localStorage.setItem('eviyos_secret_'+this.id,m.secret);this.log('sys','secret stored');}
+    this.factoryReset=false;
+    this.online=true;this.bound=!!m.bound;this.mode='NORMAL';
+    this.hbT=setInterval(()=>this.sendHB(),20000);this.sendHB();this.refresh();}
+  else if(m.type==='login_err'){this.log('sys','login failed: '+m.error);
+    if((m.error==='bad_secret'||m.error==='secret_required')&&!this.factoryReset){
+      this.factoryReset=true;this.log('sys','secret '+m.error+' — retrying with factory_reset (dev)');
+      setTimeout(()=>{if(this.ws)this.ws.close();},300);}
+    else if(m.error==='bad_secret'||m.error==='secret_required'){this.factoryReset=false;this.wantLink=false;
+      this.log('sys','factory reset also rejected — remove & re-add this device');}}
+  else if(m.type==='cmd'){const text=(m.cmd||'')+(m.arg?' '+m.arg:'');
+    const out=this.exec(text);
+    this.send({type:'rsp',id:m.id,ok:!/^Error/.test(out||''),out:out||''});
+    this.opLog(text,out,'cloud');}
+  else if(m.type==='draw'){this.enterStream();(m.ops||[]).forEach(o=>applyOp(this.buf,o));this.framesSent++;this.refresh();}
+  else if(m.type==='bind_code'){this.enterStream();this.code=m.code;this.codeExp=Date.now()+m.ttl*1000;
+    drawText(this.buf,'CODE '+m.code,44,10,18,255,true);
+    this.log('sys',`bind code ${m.code} (ttl ${m.ttl}s)`);this.refresh();}
+  else if(m.type==='bound'){this.bound=true;this.log('sys','bound by '+m.user);this.refresh();}
+  else if(m.type==='unbound'){this.bound=false;this.log('sys','unbound');this.refresh();}
+  else if(m.type==='ota'){this.startOTA(m);}
+  else if(m.type==='video_start'){this.rxV={name:m.name.includes('.')?m.name:m.name+'.bin',fps:m.fps||12,need:m.frames,frames:[]};
+   this.log('sys',`receiving video ${m.name} (${m.frames}f @ ${m.fps||12}fps)`);}
+  else if(m.type==='video_end'&&this.rxV){const rv=this.rxV;this.rxV=null;
+   this.lib=this.lib.filter(v=>v.name!==rv.name);this.lib.push(rv);
+   this.send({type:'event',event:'video_stored',data:{name:rv.name,frames:rv.frames.length,fps:rv.fps}});
+   this.log('sys',`video ${rv.name} stored in /sdcard (${rv.frames.length}f)`);this.refresh();}
+  else if(m.type==='video_pull'){this.servePull(m);}
+  else if(m.type==='wifi'){this.setWifi(m.aps||[]);}
+  else if(m.type==='keystone'){
+   if(this.man.features.includes('keystone')){
+    const k=m.ks;this.ks=(k&&(k.top||k.bottom||k.left||k.right))?{...k}:null;
+    this.send({type:'event',event:'keystone_set',data:k||{off:true}});
+    this.log('sys','keystone: '+(this.ks?JSON.stringify(this.ks):'off'));}
+   else{this.send({type:'event',event:'keystone_unsupported',data:{fw:this.fwVer}});
+    this.log('sys',`keystone rejected: fw ${this.fwVer} has no keystone support (OTA to >=1.4.0)`);}
+   this.refresh();}}
+ sendHB(){if(!this.online)return;this.lastHBsent=Date.now();
+  this.top=Math.max(30,Math.min(60,this.top+(Math.random()-.5)));this.bot=this.top-4-Math.random();
+  this.rssi=-55-((Math.random()*8)|0);
+  this.send({type:'heartbeat',fw:this.fwVer,ip:'192.168.1.'+(40+(this.id.charCodeAt(this.id.length-1)%50)),
+   rssi:this.rssi,top:+this.top.toFixed(1),bot:+this.bot.toFixed(1),
+   playing:this.playing?this.allVideos()[this.vIndex]:'',uptime:(Date.now()-this.t0)/1000|0});}
+ enterStream(){this.playing=false;this.paused=false;this.mode='STREAM';}
+ exec(text){const p=text.trim().split(/\s+/),c=p[0],a=p.slice(1).join(' '),o=[];
+  const stop=()=>{this.playing=false;this.paused=false};
+  const list=this.allVideos(),vname=()=>list[this.vIndex]||'';
+  if(c==='help')o.push('use the buttons — all firmware commands mapped');
+  else if(c==='play'||c==='auto'){let idx=a?(isNaN(+a)?(list.indexOf(a)>=0?list.indexOf(a):list.indexOf(a+'.bin')):+a-1):(this.vIndex<0?0:this.vIndex);
+    if(idx<0||idx>=list.length)o.push('Error: Failed to play: '+(a||'video'));
+    else{this.mode='NORMAL';this.playing=true;this.paused=false;this.vIndex=idx;this.vFrame=0;this.vAcc=0;
+      o.push(`Playing: ${list[idx]} (mode: ${this.playMode})`)}}
+  else if(c==='stop'){stop();o.push('Video stopped')}
+  else if(c==='pause'){if(this.playing)this.paused=true;o.push('Video paused')}
+  else if(c==='resume'){this.paused=false;o.push('Video resumed')}
+  else if(c==='videos'){list.forEach((v,i)=>o.push(`${this.playing&&i===this.vIndex?'> ':'  '}${i+1}. ${v}${this.lib.some(x=>x.name===v)?' [sd]':''}`));
+    o.push(`Total: ${list.length} files`,`Mode: ${this.playMode}`)}
+  else if(c==='del'||c==='rm'){const key=a.endsWith('.bin')?a:a+'.bin',i=this.lib.findIndex(v=>v.name===key||v.name===a);
+    const bi=this.man.anims.indexOf(a)>=0?a:(this.man.anims.indexOf(key)>=0?key:null);
+    if(i<0&&!bi)o.push('Error: not found: '+a);
+    else{const nm=i>=0?this.lib[i].name:bi;
+      if(this.playing&&this.allVideos()[this.vIndex]===nm){stop();this.vIndex=-1;}
+      if(i>=0)this.lib.splice(i,1);else{this.delSet.add(bi);if(this.vIndex>=this.allVideos().length)this.vIndex=-1;}
+      o.push('Deleted: '+nm)}}
+  else if(c==='rename'){const[oldN,newN]=a.split(/\s+/);
+    if(!oldN||!newN)o.push('Error: Usage: rename <old> <new>');
+    else{const key=oldN.endsWith('.bin')?oldN:oldN+'.bin',nn=newN.endsWith('.bin')?newN:newN+'.bin';
+      const v=this.lib.find(x=>x.name===key||x.name===oldN);
+      const bi=this.man.anims.indexOf(oldN)>=0?oldN:(this.man.anims.indexOf(key)>=0?key:null);
+      if(!v&&!bi)o.push('Error: not found: '+oldN);
+      else if(v){const old=v.name;v.name=nn;o.push(`Renamed: ${old} → ${v.name}`)}
+      else{this.delSet.add(bi);this.renMap[nn]=bi;this.lib.push({name:nn,fps:12,frames:null,builtin:bi});
+        o.push(`Renamed: ${bi} → ${nn}`)}}}
+  else if(c==='playmode'){if(['seq','random','single'].includes(a))this.playMode=a;o.push(`Play mode set: ${this.playMode}`)}
+  else if(c==='next'||c==='prev'){this.vIndex=(this.vIndex<0?0:(this.vIndex+(c==='prev'?-1:1)+list.length)%list.length);
+    this.mode='NORMAL';this.playing=true;this.vFrame=0;this.vAcc=0;
+    o.push(`Playing ${c}: [${this.vIndex+1}/${list.length}] ${vname()}`)}
+  else if(c==='vstat'){o.push(`VSTAT: state=${!this.playing?'STOPPED':this.paused?'PAUSED':'PLAYING'}${this.playing?`, file=${vname()}, index=${this.vIndex+1}/${list.length}, frame=${this.vFrame}`:''}, mode=${this.playMode}`)}
+  else if(c==='mode'){o.push(`Mode: ${this.mode}${this.playing?`, Playing: ${vname()}`:''}`)}
+  else if(c==='normal'){stop();this.mode='NORMAL';o.push('Normal operation mode activated')}
+  else if(c==='off'){stop();this.mode='OFF';this.buf.fill(0);o.push('LED turned off')}
+  else if(c==='limp'){stop();this.mode='LIMP';this.buf.fill(40);o.push('Limp mode activated')}
+  else if(c==='test'){const n=+a;if(isNaN(n)||n<0||n>=this.man.patterns)o.push(`Error: Invalid pattern (0-${this.man.patterns-1})`);
+    else{stop();this.mode='TEST';pattern(this.buf,n);o.push(`Test pattern ${n} activated`)}}
+  else if(c==='keystone'||c==='keystone?'){if(!this.man.features.includes('keystone'))
+     o.push(`Error: keystone requires fw >= 1.4.0 (current ${this.fwVer}) — run OTA first`);
+    else if(c==='keystone?')o.push('Keystone: '+JSON.stringify(this.ks||{top:0,bottom:0,left:0,right:0}));
+    else{const kv={};a.split(/[ ,]+/).forEach(t=>{const[k,v]=t.split('=');if(['top','bottom','left','right'].includes(k))kv[k]=+v||0;});
+     if(a==='off'||a==='reset'){this.ks=null;o.push('Keystone correction OFF')}
+     else if(Object.keys(kv).length){this.ks={top:0,bottom:0,left:0,right:0,...(this.ks||{}),...kv};
+      o.push('Keystone: '+JSON.stringify(this.ks))}
+     else o.push('Usage: keystone top=.. bottom=.. left=.. right=.. | off')}}
+  else if(c==='reboot'){o.push('Rebooting...');setTimeout(()=>{if(this.ws)this.ws.close();},800);}
+  else if(c==='white'){stop();this.mode='WHITE';o.push('White image mode - continuously projecting')}
+  else if(c==='current'){const n=+a;if(isNaN(n)||n<0||n>3)return'Error: Usage: current <0-3>';
+    this.current=n;o.push(`Pixel current set to level ${n}`)}
+  else if(c==='current?'){o.push(`Pixel current: level ${this.current}`)}
+  else if(c==='dimming'){const n=+a;if(isNaN(n)||n<0||n>2)return'Error: Usage: dimming <0-2>';
+    this.dimming=n;o.push(`Analog dimming set to ${n}-bit`)}
+  else if(c==='dimming?'){o.push(`Analog dimming: ${this.dimming}-bit`)}
+  else if(c==='mirror'||c==='mirror?'){if(c==='mirror'){this.mirrorX=a.includes('x');this.mirrorY=a.includes('y')}
+    o.push(`Mirror: X=${this.mirrorX?'ON':'OFF'}, Y=${this.mirrorY?'ON':'OFF'}`)}
+  else if(c==='info'){o.push('=== Eviyos HD25 Controller ===',`Firmware: ${this.fwVer}\nResolution: ${W}x${H}\nFeatures: ${this.man.features.join(',')||'base'}\nPatterns: 0-${this.man.patterns-1}`,
+    `WiFi: Simulated (${this.online?'cloud linked':'offline'})`,'BLE: Simulated')}
+  else if(c==='device_id'){o.push(`Device ID: ${this.id} (ASIC 0x51A0 0x0001)`)}
+  else if(c==='temp'||c==='systemp'){o.push(`Temperatures: Top=${this.top.toFixed(1)}C, Bottom=${this.bot.toFixed(1)}C`)}
+  else if(c==='volt'){o.push('Input Volt: 12.3V')}
+  else if(c==='fan'){o.push('Fan logical speed: 128/255 [AUTO]')}
+  else if(c==='status'||c==='frames'){o.push(`Frame Count: ${this.framesSent}, Error Count: 0`)}
+  else if(c==='wifi_status'){o.push(`WiFi: ${this.wifiSSID?'Connected: '+this.wifiSSID:'Simulated link'}, RSSI: ${this.rssi}dBm`)}
+  else if(c==='wifi_list'){const aps=this.wifiAps||[];
+    if(!aps.length)o.push('WiFi list: empty');
+    aps.forEach((ap,i)=>o.push(`  ${i+1}. ${ap.ssid}${this.wifiSSID===ap.ssid?' [connected]':''}`))}
+  else if(c==='wifi_get'){o.push('WIFICFG '+JSON.stringify({aps:this.wifiAps||[]}))}
+  else if(c==='ble_status'){o.push('BLE: Simulated')}
+  else if(c==='ota_status'){o.push(`OTASTATUS ${this.mode==='OTA'?'flashing':'idle'}`,`OTA VERSION: ${this.fwVer}`)}
+  else if(c==='ota_check'){o.push('OTASTATUS checking',`OTASTATUS current v=${this.fwVer} — cloud can push OTA`)}
+  else if(c==='bind_code'){if(this.online){this.send({type:'bind_req'});o.push('Requesting bind code...')}
+    else o.push('Error: not connected')}
+  else return`Error: Unknown command: ${c}`;
+  this.refresh();return o.join('\r\n');}
+ opLog(cmd,out,src){if(this.online)
+   this.send({type:'event',event:'cmd',data:{cmd,src,out:(out||'').slice(0,500)}});}
+ servePull(m){const d=this;
+  const lv=d.lib.find(v=>v.name===m.name)||d.lib.find(v=>v.name===m.name+'.bin');
+  let frames=null,fps=12;
+  if(lv&&lv.frames){frames=lv.frames;fps=lv.fps||12;}
+  else{ // builtin anim (incl. renamed) — materialize 48 frames
+    const fn=anim[m.name]||anim[m.name+'.bin']||anim[d.renMap[m.name]]||(lv&&anim[lv.builtin]);
+    if(fn){frames=[];for(let i=0;i<48;i++){const b=new Uint8Array(FRAME);fn(b,i);frames.push(b);}}}
+  if(!frames){d.send({type:'video_pull_end',id:m.id,name:m.name,error:'not found: '+m.name});
+   d.log('sys',`pull ${m.name}: not found`);return;}
+  d.send({type:'video_pull_start',id:m.id,name:m.name,frames:frames.length,fps});
+  d.log('sys',`pull ${m.name}: streaming ${frames.length}f to cloud`);
+  const w=d.ws; // stale loops must not leak frames into a reconnected socket
+  let i=0;const tick=()=>{if(d.ws!==w||w.readyState!==1)return;
+   const n=Math.min(i+8,frames.length); // batched: background tabs throttle timers to ~1Hz
+   for(;i<n;i++)w.send(frames[i]);
+   if(i<frames.length)setTimeout(tick,0);
+   else{w.send(JSON.stringify({type:'video_pull_end',id:m.id,name:m.name}));
+    d.log('sys',`pull ${m.name} done (${frames.length*FRAME}B)`);}};
+  tick();}
+ setWifi(aps){const d=this;
+  d.wifiAps=aps;localStorage.setItem('eviyos_wifi_'+d.id,JSON.stringify(aps));
+  d.log('sys',`wifi provisioning: ${aps.length} AP(s), trying in sequence…`);
+  let i=0;const tryNext=()=>{
+    if(i>=aps.length){d.send({type:'event',event:'wifi_failed',data:{tried:aps.length}});
+     d.wifiSSID=null;d.log('sys','wifi: all APs failed');return;}
+    const ap=aps[i];d.send({type:'event',event:'wifi_try',data:{ssid:ap.ssid,index:i+1,of:aps.length}});
+    d.log('sys',`wifi: trying "${ap.ssid}" (${i+1}/${aps.length})…`);
+    setTimeout(()=>{const bad=!ap.ssid||/fail|bad|offline/i.test(ap.ssid); // simulate association failure
+     if(bad){d.log('sys',`wifi: "${ap.ssid}" unreachable`);i++;tryNext();}
+     else{d.wifiSSID=ap.ssid;
+      d.send({type:'event',event:'wifi_connected',data:{ssid:ap.ssid,ip:'192.168.1.'+(40+i)}});
+      d.log('sys',`wifi: connected "${ap.ssid}"`);}},1200);};
+  tryNext();}
+ startOTA(m){if(this.otaT)return;
+  const ver=m.ver,url=m.url||(`/fw/${ver}.json`);
+  this.mode='OTA';this.playing=false;this.refresh();
+  this.log('sys',`OTA requested → ${ver} (${url})`);
+  this.send({type:'event',event:'ota_start',data:{ver}});
+  fetch(url).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+  .then(man=>{let pct=0;
+   this.otaT=setInterval(()=>{pct+=10;
+    this.buf.fill(0);
+    drawText(this.buf,'OTA '+ver,8,4,16,255,false);
+    drawText(this.buf,pct+'%',110,30,30,255,false);
+    rect(this.buf,10,68,300,8,255,false);rect(this.buf,11,69,Math.round(298*pct/100),6,255,true);
+    this.send({type:'event',event:'ota_progress',data:{ver,pct}});
+    if(pct>=100){clearInterval(this.otaT);this.otaT=null;this.finishOTA(ver,man);}},280);})
+  .catch(e=>{this.send({type:'event',event:'ota_fail',data:{ver,err:String(e)}});
+   this.mode='NORMAL';this.log('sys','OTA failed: '+e);this.refresh();});}
+ finishOTA(ver,man){this.send({type:'event',event:'ota_done',data:{ver}});
+  this.log('sys',`OTA complete — rebooting into fw ${ver}`);
+  this.man={patterns:man.patterns||9,anims:(man.anims||FW_BASE.anims).slice(),
+   hue:man.hue||[255,255,235],features:man.features||[]};
+  this.fwVer=ver+'-sim';
+  this.buf.fill(0);drawText(this.buf,'REBOOT',70,26,30,255,false);this.refresh();
+  setTimeout(()=>{if(this.ws)this.ws.close();},1500);} // onclose → auto-reconnect = reboot
+ runUI(text){this.log('sys','op> '+text);const out=this.exec(text);
+   if(out)this.log('sys',out);this.opLog(text,out,'local');renderLog();}
+ animTick(){if(this.playing&&!this.paused&&this.mode==='NORMAL'){
+   const name=this.allVideos()[this.vIndex],lv=this.lib.find(v=>v.name===name);
+   if(lv&&lv.frames){this.vAcc+=lv.fps/30;while(this.vAcc>=1){this.vAcc--;this.vFrame=(this.vFrame+1)%lv.frames.length;}
+    this.buf.set(lv.frames[this.vFrame]);this.framesSent++;}
+   else{this.animOf(name)(this.buf,this.vFrame++);this.framesSent++;}}
+  else if(this.mode==='WHITE'){this.buf.fill(255);this.framesSent++;}}
+ renderInto(cv){const ctx=cv.getContext('2d'),sx=cv.width/W,sy=cv.height/H;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
+  const mul=CURR[this.current],[hr,hg,hb]=this.man.hue,ks=this.ks;
+  for(let y=0;y<H;y++){
+   for(let x=0;x<W;x++){
+    let sxp=x,syp=y;if(ks)[sxp,syp]=warpXY(ks,x,y);
+    let sxi=sxp|0,syi=syp|0;
+    if(this.mirrorX)sxi=W-1-sxi;if(this.mirrorY)syi=H-1-syi;
+    const v=(sxi>=0&&sxi<W&&syi>=0&&syi<H)?this.buf[syi*W+sxi]:0;if(!v)continue;
+    const g=Math.min(255,v*mul)|0;
+    ctx.fillStyle=`rgb(${g*hr/255|0},${g*hg/255|0},${g*hb/255|0})`;
+    ctx.fillRect(x*sx+0.5,y*sy+0.5,Math.max(1,sx-1),Math.max(1,sy-1));}}}
+ refresh(){renderFarm();if(this.id===selId)fillDetail();}
+}
+
+// ---------- farm UI ----------
+function renderFarm(){const f=$('farm');f.innerHTML='';
+ devices.forEach(d=>{const c=document.createElement('div');
+  c.className='card'+(d.id===selId?' sel':'');
+  c.innerHTML=`<div class="row"><span class="dot ${d.online?'on':''}"></span><b>${d.id}</b>
+   <span class="badge">${d.mode}</span><span class="badge">fw ${d.fwVer}</span>
+   ${d.bound?'<span class="badge bound">BOUND</span>':''}
+   ${d.mode==='STREAM'?'<span class="badge stream">STREAM</span>':''}
+   ${d.ks?'<span class="badge stream">KS</span>':''}</div>`;
+  c.appendChild(d.cv);
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<button class="bSel">${d.id===selId?'Selected':'Select'}</button>
+   <button class="bConn">${d.online?'Disconnect':'Connect'}</button>
+   <button class="bRm warn">Remove</button>`;
+  r.querySelector('.bSel').onclick=e=>{e.stopPropagation();selId=d.id;if(!d.online)d.connect();showDetail();};
+  r.querySelector('.bConn').onclick=e=>{e.stopPropagation();d.online?d.disconnect():d.connect();};
+  r.querySelector('.bRm').onclick=e=>{e.stopPropagation();if(confirm('Remove '+d.id+' (wipes its secret)?'))d.remove();};
+  c.appendChild(r);c.onclick=()=>{selId=d.id;if(!d.online)d.connect();showDetail();};
+  f.appendChild(c);});}
+
+const big=document.createElement('canvas');big.width=1280;big.height=320;
+function renderAll(){devices.forEach(d=>d.renderInto(d.cv));
+ const d=devices.get(selId);if(d)d.renderInto($('matrix'));
+ requestAnimationFrame(renderAll);}
+requestAnimationFrame(renderAll);
+// watchdog: browsers throttle timers in hidden tabs — a dead link may outlive
+// the heartbeat. Re-check every 5s and reconnect/send an immediate heartbeat.
+setInterval(()=>{devices.forEach(d=>{
+ if(!d.wantLink)return;
+ if(d.ws&&d.ws.readyState>1&&!d.reconT){d.online=false;d.connect();}
+ else if(d.online&&Date.now()-(d.lastHBsent||0)>15000)d.sendHB();});},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)devices.forEach(d=>{
+ if(d.online)d.sendHB();else if(d.wantLink&&(!d.ws||d.ws.readyState>1))d.connect();});});
+
+setInterval(()=>{devices.forEach(d=>d.animTick());if(selId){const d=devices.get(selId);
+ if(d){$('tFrames').textContent=d.framesSent;$('tUp').textContent=((Date.now()-d.t0)/1000|0)+'s';
+  if(d.codeExp){const s=Math.max(0,(d.codeExp-Date.now())/1000|0);
+   $('codeTtl').textContent=s>0?`expires in ${s}s`:'expired — request a new one';
+   if(s<=0){d.code='';d.codeExp=0;}}}}},1000/30);
+
+function renderLog(){const d=devices.get(selId);if(!d)return;const l=$('log');l.innerHTML='';
+ d.logs.slice(-120).forEach(e=>{const div=document.createElement('div');div.className=e.dir;
+  div.textContent=(e.dir==='in'?'<< ':e.dir==='out'?'>> ':'-- ')+e.t;l.appendChild(div);});
+ l.scrollTop=l.scrollHeight;}
+function fillDetail(){const d=devices.get(selId);if(!d)return;
+ $('tMode').textContent=d.mode;$('tTemp').textContent=`${d.top.toFixed(1)}/${d.bot.toFixed(1)}`;
+ $('tRssi').textContent=d.rssi;$('tCur').textContent=d.current;
+ $('dTitle').textContent=d.id;
+ $('dBadges').innerHTML=` <span class="badge">${d.online?'ONLINE':'OFFLINE'}</span>`+
+   (d.bound?' <span class="badge bound">BOUND</span>':'');
+ $('dDisc').textContent=d.online?'Disconnect':'Connect';
+ $('dDisc').onclick=()=>d.online?d.disconnect():d.connect();
+ $('codeBox').style.display=d.code?'':'none';
+ if(d.code){$('codeVal').textContent=d.code;}
+ // dynamic per-device controls: video list & test pattern range follow firmware
+ const vs=$('vidSel'),vids=d.allVideos().join(',');
+ if(vs.dataset.v!==vids){vs.dataset.v=vids;vs.innerHTML='';
+  d.allVideos().forEach(v=>{const o=document.createElement('option');o.value=o.textContent=v;vs.appendChild(o);});}
+ const tp=$('tpRow');if(+tp.dataset.n!==d.man.patterns){tp.dataset.n=d.man.patterns;tp.innerHTML='';
+  for(let i=0;i<d.man.patterns;i++){const b=document.createElement('button');b.textContent=i;
+   b.onclick=()=>d.runUI('test '+i);tp.appendChild(b);}}}
+function showDetail(){$('detail').style.display='';fillDetail();renderLog();renderFarm();}
+function hideDetail(){$('detail').style.display='none';}
+
+// buttons
+const runOn=fn=>{const d=devices.get(selId);if(d)fn(d);};
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>runOn(d=>d.runUI(b.dataset.c)));
+$('btnPlay').onclick=()=>runOn(d=>d.runUI('play '+$('vidSel').value));
+$('pmSel').onchange=()=>{if($('pmSel').value)runOn(d=>d.runUI('playmode '+$('pmSel').value));};
+const tp=$('tpRow');tp.dataset.n=0; // rebuilt per-device in fillDetail
+const mk=(row,n,prefix)=>{const s=$(row);for(let i=0;i<n;i++){const b=document.createElement('button');
+ b.textContent=i;b.onclick=()=>runOn(d=>d.runUI(prefix+' '+i));s.appendChild(b);}};
+mk('curRow',4,'current');mk('dimRow',3,'dimming');
+$('btnBindReq').onclick=()=>runOn(d=>d.runUI('bind_code'));
+$('btnCopy').onclick=()=>{const d=devices.get(selId);if(d&&d.code)navigator.clipboard.writeText(d.code);};
+// persist the farm so a page reload restores all simulated devices
+function saveFarm(){localStorage.setItem('eviyos_farm',JSON.stringify([...devices.keys()]));}
+function addDevice(id){if(devices.has(id)){selId=id;showDetail();return null;}
+ if(devices.size>=8){alert('max 8 simulated devices');return null;}
+ const d=new Sim(id);devices.set(id,d);selId=id;saveFarm();d.connect();showDetail();return d;}
+$('btnAdd').onclick=()=>{let id=$('newId').value.trim()||('EVIYOS-SIM'+String(Math.floor(Math.random()*9000)+1000));
+ addDevice(id);};
+$('newId').onkeydown=e=>{if(e.key==='Enter')$('btnAdd').click();};
+$('newId').value='EVIYOS-SIM'+String(Math.floor(Math.random()*9000)+1000);
+
+// restore farm from last session
+try{JSON.parse(localStorage.getItem('eviyos_farm')||'[]').forEach(id=>addDevice(id));}catch(e){}
+
+// server registry: devices known to the cloud → one-click re-add
+function refreshRegistry(){fetch('/api/eviyos/registry').then(r=>r.json()).then(d=>{
+  const box=$('registry');box.innerHTML='';
+  (d.devices||[]).forEach(v=>{if(devices.has(v.device_id))return;
+   const b=document.createElement('button');
+   b.textContent=(v.online?'● ':'')+v.device_id+(v.fw?' · '+v.fw:'');
+   b.style.cssText='font-size:10px;padding:2px 7px;margin-right:4px';
+   b.title=v.bound?'already bound to a user':'unbound';
+   b.onclick=()=>addDevice(v.device_id);
+   box.appendChild(b);});
+  if(!box.children.length)box.innerHTML='<span class="sub" style="margin:0">all registered devices are already in the farm</span>';})
+ .catch(()=>{});}
+setInterval(refreshRegistry,10000);refreshRegistry();
+
+// ---- i18n: EN ↔ 中文 ----
+const ZH_SIM={
+ 'EVIYOS Hardware Simulator':'EVIYOS 硬件模拟器',
+ 'each card below IS a virtual GL001 device — it logs into the server, sends heartbeats, executes commands and projects onto its LED matrix. open the user console / in another tab to control them.':'下方每张卡片都是一台虚拟 GL001 设备——它会登录服务器、发送心跳、执行命令并把画面投影到 LED 矩阵上。在另一个标签页打开用户控制台 / 来控制它们。',
+ 'New device ID':'新设备 ID','Add & Connect':'添加并连接','Known on server →':'服务器已知设备 →',
+ 'tip: same ID on re-add keeps its secret (acts like the same physical device); "Remove" wipes it = factory reset':'提示：相同 ID 重新添加会沿用其 secret（等同同一台物理设备）；"Remove" 擦除它 = 恢复出厂',
+ 'Select':'选中','Selected':'已选中','Connect':'连接','Disconnect':'断开','Remove':'移除',
+ 'Device log (raw WS traffic)':'设备日志（原始 WS 报文）',
+ 'Mode':'模式','Top/Bot °C':'上/下温度 °C','RSSI':'信号强度','Frames sent':'已发送帧','Uptime':'运行时长','Current':'电流',
+ '⚡ Power / Display mode':'⚡ 电源 / 显示模式','Power On':'开机','Power Off':'关机','Limp':'降级','White':'白屏',
+ '🎬 Playback (SD card videos)':'🎬 播放（SD 卡视频）','▶ Play':'▶ 播放','⏹ Stop':'⏹ 停止',
+ '⏮ Prev':'⏮ 上一个','⏭ Next':'⏭ 下一个','⏸ Pause':'⏸ 暂停','⏵ Resume':'⏵ 继续','playmode…':'播放模式…',
+ '🧪 Test patterns':'🧪 测试图案','🎚 Parameters':'🎚 参数','🩺 Diagnostics':'🩺 诊断',
+ '☁ Cloud / Network':'☁ 云 / 网络','🔗 User binding':'🔗 用户绑定',
+ 'Request bind code':'请求绑定码','= physical "pair" button on device':'= 相当于设备上的物理配对键',
+ 'show this code to the user (device projects it):':'将下方绑定码告知用户（设备已投影显示）：','Copy code':'复制码',
+ 'all registered devices are already in the farm':'所有已注册设备均已在农场中',
+ 'current':'电流','dimming':'调光','mirror':'镜像',
+};
+const norm=s=>s.replace(/\s+/g,' ').trim();
+function applyLang(l){localStorage.setItem('eviyos_lang',l);
+ document.querySelectorAll('label,button,.sub,.mini,option,h1,.codebox>div,.codebox .ttl').forEach(e=>{
+  if(l==='zh'){
+   if(e.childElementCount===0){const k=norm(e.textContent);
+    if(ZH_SIM[k]){if(!e.dataset.en)e.dataset.en=e.textContent;e.textContent=ZH_SIM[k];}}
+   else{[...e.childNodes].forEach(n=>{if(n.nodeType===3&&norm(n.textContent)&&ZH_SIM[norm(n.textContent)]){
+    if(!n._en)n._en=n.textContent;n.textContent=ZH_SIM[norm(n.textContent)];}});}}
+  else{if(e.dataset.en){e.textContent=e.dataset.en;delete e.dataset.en;}
+   [...e.childNodes].forEach(n=>{if(n._en){n.textContent=n._en;delete n._en;}});}});
+ $('btnLang').textContent=l==='zh'?'EN':'中文';}
+$('btnLang').onclick=()=>applyLang(localStorage.getItem('eviyos_lang')==='zh'?'en':'zh');
+const _applyLang=()=>applyLang(localStorage.getItem('eviyos_lang')||'en');
+const _rf=renderFarm;renderFarm=()=>{_rf();_applyLang();};
+const _rr=refreshRegistry;refreshRegistry=()=>{_rr();setTimeout(_applyLang,300);};
+const _fd=fillDetail;fillDetail=()=>{_fd();_applyLang();};
+applyLang(localStorage.getItem('eviyos_lang')||'en');
+</script></body></html>

@@ -1,0 +1,8 @@
+{
+  "version": "1.3.0",
+  "notes": "Adds test patterns 9-11, videos stars.bin + tunnel.bin, warm-amber LED gamma",
+  "patterns": 12,
+  "anims": ["scroll.bin", "bounce.bin", "rain.bin", "wave.bin", "stars.bin", "tunnel.bin"],
+  "hue": [255, 200, 90],
+  "features": ["extended_patterns", "extra_videos"]
+}

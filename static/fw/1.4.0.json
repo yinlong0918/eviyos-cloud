@@ -1,0 +1,8 @@
+{
+  "version": "1.4.0",
+  "notes": "Adds keystone distortion correction (keystone cmd + stream warp), cool-white LED gamma",
+  "patterns": 12,
+  "anims": ["scroll.bin", "bounce.bin", "rain.bin", "wave.bin", "stars.bin", "tunnel.bin"],
+  "hue": [170, 220, 255],
+  "features": ["extended_patterns", "extra_videos", "keystone"]
+}
