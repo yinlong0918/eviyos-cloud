@@ -27,18 +27,23 @@ th{color:#667;font-weight:normal;font-size:11px;text-transform:uppercase}
 #term{background:#000;border:1px solid #232c47;border-radius:6px;height:220px;overflow-y:auto;
   font-size:12px;white-space:pre-wrap;padding:8px;color:#8fce9f}
 canvas#pad{width:100%;height:200px;background:#000;border:1px solid #232c47;border-radius:6px;cursor:crosshair;touch-action:none}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media(max-width:900px){.grid{grid-template-columns:1fr}}
-.layout{display:grid;grid-template-columns:max-content 1fr;gap:10px;align-items:start}
-.side{position:sticky;top:10px;max-height:calc(100vh - 20px);max-width:470px;overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}
+.layout{display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr);gap:16px;align-items:start}
+.side,.grid{display:flex;flex-direction:column;gap:12px;min-width:0}
+.side{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior-y:contain;padding-right:4px;scrollbar-gutter:stable}
+.side .panel{padding:10px}
+.side input,.side select,.side button{font-size:12px}
+.side #bcode{min-width:0;width:180px;flex:1}
+.layout .panel{margin:0;min-width:0}
 .panel{position:relative}
 .drag{position:absolute;top:8px;right:10px;cursor:grab;color:#556;font-size:14px;line-height:1;user-select:none}
 .drag:hover{color:#8fb3ff}
-.side table{font-size:12px;table-layout:auto;width:100%}
-.side th,.side td{padding:4px 5px;white-space:nowrap}
-.side td:last-child{text-align:right;white-space:normal;min-width:80px}
-.side .dvlink{font-size:11px}
-@media(max-width:900px){.layout{grid-template-columns:1fr}.side{position:static;max-height:none}}
+.device-table-scroll{overflow-x:auto;margin-top:8px}
+.device-table-scroll table{font-size:12px;min-width:600px}
+.device-table-scroll th,.device-table-scroll td{padding:5px;white-space:nowrap}
+.device-table-scroll td:last-child{white-space:normal;min-width:160px}
+.device-table-scroll .dvlink{font-size:11px}
+.group-device-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;overflow-wrap:anywhere}
+@media(max-width:900px){body{padding:12px}.layout{grid-template-columns:minmax(0,1fr)}.side{position:static;max-height:none;overflow-y:visible;overscroll-behavior-y:auto;padding-right:0;scrollbar-gutter:auto}}
 .mini{font-size:11px;color:#667}
 a{color:#7fd4ff}
 .code{font-size:20px;letter-spacing:4px;color:#fff;font-weight:bold}
@@ -71,31 +76,43 @@ button:disabled{opacity:.4;cursor:not-allowed}
 </div>
 
 <div class="layout">
-<div class="side">
-<div class="panel">
-  <label>My devices <button id="btnRef" style="float:right;font-size:11px;padding:2px 8px">refresh</button></label>
-  <table><thead><tr><th><input type="checkbox" id="chkAllDevs" checked title="group-control selection"></th><th></th><th>device</th><th></th><th>playing</th><th>rssi</th><th>temp</th><th>fw / hardware / link</th></tr></thead>
-  <tbody id="devs"></tbody></table>
-</div>
-
-<div class="panel">
-  <label>Bind a device <span class="mini">— device requests a code on its side, it shows up below; or enter device_id directly</span></label>
-  <div id="pendingBox" style="margin-top:8px"><span class="mini">no pending bind requests</span></div>
+<div id="leftPanels" class="side">
+<div class="panel" id="bindPanel">
+  <label>Bind a device <span class="mini">输入设备 ID 进行绑定</span></label>
   <div class="row" style="margin-top:8px">
-    <input id="bcode" placeholder="6-digit code or device_id" size="18">
+    <input id="bcode" placeholder="device_id" size="18">
     <button id="btnBind">Bind</button>
     <span class="msg" id="bindMsg"></span>
   </div>
 </div>
 
-<div class="panel">
-  <label>All registered devices <span class="mini">— every device that ever logged in; bind to control it</span></label>
-  <table><thead><tr><th></th><th>device</th><th></th><th>fw / hardware / link / last heartbeat</th></tr></thead>
-  <tbody id="alldevs"></tbody></table>
-</div>
+<div class="panel" id="myDevicesPanel">
+  <label>My devices <button id="btnRef" style="float:right;font-size:11px;padding:2px 8px">refresh</button></label>
+  <div class="device-table-scroll"><table><thead><tr><th><input type="checkbox" id="chkAllDevs" checked title="group-control selection"></th><th></th><th>device</th><th></th><th>playing</th><th>rssi</th><th>temp</th><th>fw / hardware / link</th></tr></thead>
+  <tbody id="devs"></tbody></table></div>
 </div>
 
+<div class="panel" id="pDraw">
+  <div class="row"><label>Draw pad →</label><select id="drawDev"></select>
+    <span class="mini">cloud relays raster ops to device matrix</span></div>
+  <canvas id="pad" width="960" height="240" style="margin-top:8px"></canvas>
+  <div class="row" style="margin-top:8px">
+    <label>brush</label><input id="brush" type="range" min="1" max="8" value="2" style="width:80px">
+    <label>level</label><input id="level" type="range" min="30" max="255" value="255" style="width:80px">
+    <button id="btnClear">Clear</button>
+    <button id="btnText">Text…</button>
+    <span id="drawStat" class="mini"></span>
+  </div>
+</div>
+</div>
 <div id="panels" class="grid">
+<div class="panel" id="registryPanel">
+  <span class="drag" draggable="true" title="drag to move">⠿</span>
+  <label>All registered devices <span class="mini">— every device that ever logged in; bind to control it</span></label>
+  <div class="device-table-scroll"><table><thead><tr><th></th><th>device</th><th></th><th>fw / hardware / link / last heartbeat</th></tr></thead>
+  <tbody id="alldevs"></tbody></table></div>
+</div>
+
 <div class="panel" id="pCtl">
   <span class="drag" draggable="true" title="drag to move">⠿</span>
   <div class="row"><label>Hardware control →</label><select id="ctlDev"></select>
@@ -160,10 +177,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
     <div class="row" style="margin-bottom:4px"><input type="checkbox" id="chkAllVids" checked title="select all / none" style="margin-right:4px"><button id="btnPushSel" style="font-size:12px;padding:3px 9px">Push selected → group</button>
       <button id="btnDlSel" style="font-size:12px;padding:3px 9px">⬇ Download selected</button></div>
     <div id="vidList"></div></div>
-  <div class="grp simOnly"><label>📦 Firmware OTA <span class="mini">— manifests apply to simulator only; real ESP32 uses HTTPS .bin via ota_check</span></label>
-    <div class="row"><select id="fwSel" style="max-width:340px"></select>
-      <button id="btnOTA" class="primary">模拟器升级（JSON）</button>
-      <span class="mini" id="otaStat"></span></div></div>
   <div class="grp simOnly"><label>📡 Live stream <span class="mini">— real-time frames → device matrix (STREAM mode)</span></label>
     <div class="row"><select id="strVid"></select>
       <button id="btnStream" class="primary">Start stream</button>
@@ -195,20 +208,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
   </div>
 </div>
 
-<div class="panel" id="pDraw">
-  <span class="drag" draggable="true" title="drag to move">⠿</span>
-  <div class="row"><label>Draw pad →</label><select id="drawDev"></select>
-    <span class="mini">cloud relays raster ops to device matrix</span></div>
-  <canvas id="pad" width="960" height="240" style="margin-top:8px"></canvas>
-  <div class="row" style="margin-top:8px">
-    <label>brush</label><input id="brush" type="range" min="1" max="8" value="2" style="width:80px">
-    <label>level</label><input id="level" type="range" min="30" max="255" value="255" style="width:80px">
-    <button id="btnClear">Clear</button>
-    <button id="btnText">Text…</button>
-    <span id="drawStat" class="mini"></span>
-  </div>
-</div>
-
 <div class="panel" id="syncPlayPanel">
   <span class="drag" draggable="true" title="drag to move">⠿</span>
   <label>多设备同步播放 · 固件 1.3.3</label>
@@ -220,17 +219,21 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
 <div class="panel" id="realOTAPanel">
   <span class="drag" draggable="true" title="drag to move">⠿</span>
-  <label>真实设备固件 OTA</label>
-  <div class="mini">上传后只保存固件；选择设备并创建任务才会升级。当前目标与 Hardware control 一致。</div>
-  <div class="row" style="margin-top:9px"><input type="file" id="otaBin" accept=".bin" style="max-width:260px">
-    <select id="otaHardware"><option value="1.0.0">HW1.0.0 · 旧设备</option><option value="2.0.0">HW2.0.0 · ToF/电机</option></select></div>
-  <div class="row" style="margin-top:8px"><input id="otaNotes" placeholder="升级说明（可选）" style="flex:1"><button id="otaUpload">上传应用 .bin</button></div>
-  <label style="display:block;margin-top:8px"><input type="checkbox" id="otaManualHardware"> 旧固件缺少硬件清单时，我已核实上述硬件型号</label>
-  <pre id="otaUploadStatus" role="status" aria-live="polite" style="white-space:pre-wrap;font-size:12px;margin-top:8px"></pre>
-  <div class="row" style="margin-top:10px"><select id="otaRelease" style="max-width:100%"></select><button id="otaAssign" class="primary">创建任务并升级</button><button id="otaBatch">选中设备批量 OTA</button></div>
-  <div id="otaTaskTarget" class="mini" style="margin-top:8px"></div>
-  <pre id="otaTaskStatus" role="status" aria-live="polite" style="white-space:pre-wrap;font-size:12px;margin-top:8px"></pre>
-  <button id="otaCancel" style="display:none">取消待下发任务</button>
+  <label>Firmware OTA · 固件升级</label>
+  <div class="mini">在“我的设备”勾选要升级的设备。上传只保存固件，确认下发后才执行升级。模拟设备会标注“模拟”，不刷写真实硬件。</div>
+  <div id="otaTaskTarget" class="mini" style="margin:10px 0;overflow-wrap:anywhere"></div>
+  <details><summary>上传真实设备应用 .bin</summary>
+    <div class="row" style="margin-top:9px"><input type="file" id="otaBin" accept=".bin" style="max-width:260px"><select id="otaHardware"><option value="1.0.0">HW1.0.0 · 旧设备</option><option value="2.0.0">HW2.0.0 · ToF/电机</option></select></div>
+    <div class="row" style="margin-top:8px"><input id="otaNotes" placeholder="升级说明（可选）" style="flex:1"><button id="otaUpload">上传应用 .bin</button></div>
+    <label style="display:block;margin-top:8px"><input type="checkbox" id="otaManualHardware">旧固件缺少硬件清单时，我已核实上述硬件型号</label>
+    <pre id="otaUploadStatus" role="status" style="white-space:pre-wrap;font-size:12px"></pre>
+  </details>
+  <div class="row" style="margin:10px 0"><select id="otaRelease" style="max-width:100%"></select><button id="otaAssign" class="primary">升级选中设备</button></div>
+  <div id="otaFeedback" role="status" aria-live="polite" class="mini" style="white-space:pre-wrap"></div>
+  <div style="overflow-x:auto"><table><thead><tr><th>设备 ID</th><th>类型 / 在线</th><th>当前版本</th><th>目标 / 兼容性</th><th>最新升级记录</th><th>进度</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="otaDevices"></tbody></table></div>
+  <details id="otaHistoryPanel" hidden><summary id="otaHistoryTitle">设备升级历史</summary><div id="otaHistory" style="overflow-x:auto"></div></details>
+  <div class="row" style="margin-top:14px"><label>升级批次</label><select id="otaBatchSelect" style="max-width:100%"></select></div>
+  <div id="otaTaskStatus" role="status" aria-live="polite" style="margin-top:8px;overflow-x:auto"></div>
 </div>
 </div>
 </div>
@@ -264,36 +267,23 @@ function setAuthState(){
   $('authForm').style.display=logged?'none':'flex';
   $('authDone').style.display=logged?'flex':'none';
   if(logged)$('who').textContent=user;
-  $('pendingBox').style.visibility=logged?'visible':'hidden';
 }
-function saveAuth(t,u){token=t;user=u;localStorage.setItem('eviyos_tok',t);localStorage.setItem('eviyos_user',u);setAuthState();syncSessionID=localStorage.getItem('eviyos_sync_'+user)||'';$('syncFeedback').textContent='';}
+function saveAuth(t,u){token=t;user=u;localStorage.setItem('eviyos_tok',t);localStorage.setItem('eviyos_user',u);setAuthState();resetOTAView();refreshOTAOverview();syncSessionID=localStorage.getItem('eviyos_sync_'+user)||'';$('syncFeedback').textContent='';}
 function doAuth(path){
   msg('authMsg','',1);
   api(path,'POST',{username:$('u').value,password:$('p').value}).then(d=>{
-    if(d.ok){saveAuth(d.token,d.username);msg('authMsg','',1);refresh();refreshBinds();loadBinaryReleases();}
+    if(d.ok){saveAuth(d.token,d.username);msg('authMsg','',1);refresh();loadBinaryReleases();}
     else msg('authMsg',d.error,0);}).catch(e=>msg('authMsg','network error',0));}
 $('btnReg').onclick=()=>doAuth('/api/eviyos/auth/register');
 $('btnLogin').onclick=()=>doAuth('/api/eviyos/auth/login');
 $('p').onkeydown=e=>{if(e.key==='Enter')$('btnLogin').click();};
 $('btnLogout').onclick=()=>{token='';user='';localStorage.removeItem('eviyos_tok');
-  localStorage.removeItem('eviyos_user');setAuthState();$('devs').innerHTML='';};
+  localStorage.removeItem('eviyos_user');setAuthState();resetOTAView();$('devs').innerHTML='';};
 setAuthState();
 
-// ---- pending binds (debug entry: codes devices are showing) ----
-function refreshBinds(){if(!token)return;
-  api('/api/eviyos/pending-binds','GET').then(d=>{
-    const box=$('pendingBox');const list=d.binds||[];
-    if(!list.length){box.innerHTML='<span class="mini">no pending bind requests</span>';return;}
-    box.innerHTML='';
-    list.forEach(b=>{const r=document.createElement('div');r.className='row';
-      r.style.margin='4px 0';
-      r.innerHTML=`<span class="badge" style="background:#1c2a4d;padding:3px 10px;border-radius:10px">${b.device_id}</span>
-        <span class="code">${b.code}</span><span class="mini">expires in ${b.expires_in}s</span>
-        <button class="primary" style="font-size:11px;padding:3px 10px">Bind</button>`;
-      r.querySelector('button').onclick=()=>bindCode(b.code);
-      box.appendChild(r);});});}
+// ---- manual device binding ----
 function bindCode(code){api('/api/eviyos/bind','POST',/^\d{6}$/.test(code)?{code}:{device_id:code}).then(d=>{
-  if(d.ok){msg('bindMsg','bound device '+d.device_id,1);refresh();refreshBinds();}
+  if(d.ok){msg('bindMsg','bound device '+d.device_id,1);refresh();}
   else msg('bindMsg',d.error,0);});}
 $('btnBind').onclick=()=>bindCode($('bcode').value);
 $('bcode').onkeydown=e=>{if(e.key==='Enter')$('btnBind').click();};
@@ -314,11 +304,10 @@ function targetCapabilities(){
   const id=$('ctlDev').value,v=deviceMetadata.get(id),real=v?.transport==='mqtt';
   $('ctlTarget').textContent=`${L('account','账号')}: ${user||L('not logged in','未登录')} · ${L('target','目标')}: ${id||L('none','未选择')} · ${v?.online?L('online','在线'):v?.connection_state==='unknown'?L('link unknown','链路未知'):L('offline','离线')}`;
   document.querySelectorAll('[data-k]').forEach(b=>{const text=b.dataset.k,cmd=text.split(/\s+/)[0];const unsupported=real&&(['reboot','frames','device_id','bind_code'].includes(cmd)||(cmd==='test'&&Number(text.split(/\s+/)[1])>8));b.disabled=commandBusy||!token||!id||!v?.online||unsupported;b.title=unsupported?L('not supported on real fw via cloud','当前真机云端未支持此命令'):!v?.online?L('select an online device first','请先选择在线设备'):'';});
-  ['btnOTA','fwSel','btnStream','strVid','btnKs','btnKsR','ksT','ksB','ksL','ksR'].forEach(key=>$(key).disabled=real||!id);
+  ['btnStream','strVid','btnKs','btnKsR','ksT','ksB','ksL','ksR'].forEach(key=>$(key).disabled=real||!id);
   document.querySelectorAll('#vidList .pushVideo').forEach(b=>{b.disabled=!id||(real&&(!features134||!(v.capabilities||[]).includes('https_sd_download_v1')));b.title=b.disabled?'设备需升级到 1.3.4':'';});
   $('simMediaPanel').hidden=false;document.querySelectorAll('.simOnly').forEach(e=>e.hidden=real);
   refreshOTASelection();refreshSyncTargets();
-  $('otaStat').textContent=real?L('real device: use ota_check for HTTPS .bin upgrade','真实设备：使用 ota_check 检查 HTTPS .bin 升级'):'';
 }
 // ---- scheduled group playback (separate from immediate broadcast) ----
 let syncSessionID=localStorage.getItem('eviyos_sync_'+user)||'',syncRequestBusy=false,syncPollBusy=false;
@@ -358,11 +347,15 @@ let grpChecked=new Set(),grpSeen=new Set();
 function grpTargets(toggleId,selId){if(!$(toggleId).checked||!grpChecked.size){
   const v=(selId&&$(selId).value)||$('ctlDev').value;return v?[v]:[];}
   return [...grpChecked];}
-function grpStat(){refreshSyncTargets();const onHw=$('chkGrpHw').checked,onMd=$('chkGrpMedia').checked,onCmd=$('chkGrpCmd').checked;
+function grpStat(){
+  if(typeof otaIDs==='function')refreshOTASelection();refreshSyncTargets();const onHw=$('chkGrpHw').checked,onMd=$('chkGrpMedia').checked,onCmd=$('chkGrpCmd').checked;
   const g=[...grpChecked],all=[...document.querySelectorAll('#devs .gc')],n=all.filter(c=>c.checked).length;
   $('chkAllDevs').checked=all.length>0&&n===all.length;
   $('chkAllDevs').indeterminate=n>0&&n<all.length;
-  $('grpStat').textContent=(onHw||onMd||onCmd)&&g.length>1?`${L('broadcast','组播')} ${g.length}: ${g.join(' · ')}`:(g.length?`${L('single device','单设备')}: ${g[0]||$('ctlDev').value||'—'}`:'');}
+  const summary=$('grpStat');summary.replaceChildren();if(!g.length)return;
+  const heading=document.createElement('div');heading.textContent=`${(onHw||onMd||onCmd)&&g.length>1?L('broadcast','组播'):L('selected devices','已选设备')} ${g.length}`;summary.appendChild(heading);
+  const list=document.createElement('ul');list.className='group-device-list';
+  for(const id of g){const item=document.createElement('li');item.textContent=id;list.appendChild(item);}summary.appendChild(list);}
 ['chkGrpHw','chkGrpMedia','chkGrpCmd'].forEach(i=>$(i).addEventListener('change',grpStat));
 $('chkGrpHw').addEventListener('change',()=>{syncDevVids($('ctlDev').value);wifiLoad();});
 $('chkGrpMedia').addEventListener('change',renderVidBadges);
@@ -397,7 +390,7 @@ function refresh(){if(!token)return;api('/api/eviyos/devices','GET').then(d=>{
   if(keep)sel.value=keep;if(keep2)sel2.value=keep2;if(keep3)sel3.value=keep3;if(keep4)sel4.value=keep4;targetCapabilities();
   tb.querySelectorAll('.gc').forEach(c=>c.onchange=()=>{
     c.checked?grpChecked.add(c.dataset.id):grpChecked.delete(c.dataset.id);grpStat();
-    if($('chkGrpHw').checked){syncDevVids($('ctlDev').value);wifiLoad();}renderVidBadges();});
+    if($('chkGrpHw').checked){syncDevVids($('ctlDev').value);wifiLoad();}renderVidBadges();refreshOTASelection();});
   grpStat();
   if(!wifiInit&&grpTargets('chkGrpHw').length){wifiInit=true;wifiLoad();}
   tb.querySelectorAll('.unb').forEach(b=>b.onclick=()=>{
@@ -443,7 +436,7 @@ function refreshAll(){if(!token)return;api('/api/eviyos/all-devices','GET').then
   tb.querySelectorAll('.adb').forEach(b=>b.onclick=()=>bindCode(b.dataset.id));});}
 setInterval(refreshAll,3000);refreshAll();
 
-setInterval(refresh,1000);setInterval(refreshBinds,5000);refresh();refreshBinds();
+setInterval(refresh,1000);refresh();
 
 // ---- command console ----
 function sendCmd(text){return executeControlGroup(grpTargets('chkGrpCmd'),text);}
@@ -515,79 +508,58 @@ function ctlCmd(text){return executeControlGroup(grpTargets('chkGrpHw'),text);}
 document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>ctlCmd(b.dataset.k));
 {const ctp=$('ctpRow');for(let i=0;i<12;i++){const b=document.createElement('button');b.textContent=i;b.dataset.k='test '+i;b.onclick=()=>ctlCmd(b.dataset.k);ctp.appendChild(b);}}
 
-// ---- real binary OTA; simulator manifests below are separate ----
-const otaName=s=>(L('x','zh')==='x'?{pending:'pending — waiting for device',requested:'requested check',offered:'firmware URL offered',downloading:'downloading',reboot_pending:'written, awaiting reboot confirm',succeeded:'succeeded (version confirmed)',failed:'failed',cancelled:'cancelled'}:{pending:'待设备上线/待下发',requested:'已请求设备检查',offered:'设备已领取固件地址',downloading:'下载中',reboot_pending:'写入完成，等待重启确认',succeeded:'升级成功（已确认运行版本）',failed:'失败',cancelled:'已取消'})[s]||s;
+// ---- unified OTA panel: selection comes only from My devices ----
+const otaName=s=>({ready:'可升级',offline_waiting:'离线，等待上线',pending:'待下发',requested:'已请求升级',offered:'已领取固件',downloading:'下载中',reboot_pending:'等待重连确认',succeeded:'升级成功',failed:'失败',cancelled:'已取消',rejected:'不兼容',busy:'已有任务'})[s]||s||'—';
+let otaOverview={devices:[],batches:[],simulation_versions:[]},otaOverviewBusy=false,otaPreviewBusy=false,otaUserPickedPackage=false;
+let otaBatchID=localStorage.getItem('eviyos_ota_batch_'+user)||'',otaHistoryDevice='';
+function resetOTAView(){otaOverview={devices:[],batches:[],simulation_versions:[]};otaBatchID=localStorage.getItem('eviyos_ota_batch_'+user)||'';otaHistoryDevice='';otaUserPickedPackage=false;grpChecked.clear();grpSeen.clear();$('otaHistoryPanel').hidden=true;$('otaHistory').replaceChildren();$('otaFeedback').textContent='';refreshOTASelection();}
+function otaIDs(){const bound=new Set(otaOverview.devices.map(d=>d.device_id));return [...grpChecked].filter(id=>bound.has(id)).sort();}
+function otaChoice(){const value=$('otaRelease').value;return value.startsWith('sim:')?{kind:'simulation',version:value.slice(4)}:{kind:'native',release_id:value.replace(/^bin:/,'')};}
+function otaTime(t){return t?new Date(t*1000).toLocaleString():'—';}
+function otaProgress(t){return t&&t.progress!=null?`${t.progress}%`:'—';}
+function otaCompat(id){const choice=otaChoice(),row=otaOverview.devices.find(d=>d.device_id===id),meta=deviceMetadata.get(id);if(!row)return '信息读取中';
+ if(choice.kind==='simulation'){if(row.kind!=='simulation')return '模拟升级包不适用';return row.current_version===choice.version?'同版本，拒绝升级':'提交前检查版本';}
+ const f=binaryReleases.find(f=>f.id===choice.release_id);if(!f)return '请选择升级包';if(row.kind==='simulation')return '真实固件不适用于模拟设备';if(meta?.hardware_version!==f.hardware_version||meta?.hardware_profile!==f.hardware_profile)return '硬件型号不兼容';if(row.current_version===f.version)return '同版本，拒绝升级';return '硬件匹配，提交前检查版本';}
 function refreshOTASelection(){
-  const id=$('ctlDev').value,v=deviceMetadata.get(id),real=v?.transport==='mqtt'&&!v.simulated,keep=$('otaRelease').value;
-  const files=binaryReleases.filter(f=>!v?.hardware_version||(f.hardware_version===v.hardware_version&&f.hardware_profile===v.hardware_profile));
-  $('otaRelease').innerHTML='';files.forEach(f=>{const o=document.createElement('option');o.value=f.id;o.textContent=`${f.version} · HW${f.hardware_version} · ${f.sha256.slice(0,12)} · ${f.size}字节`; $('otaRelease').appendChild(o);});if(files.some(f=>f.id===keep))$('otaRelease').value=keep;
-  $('otaBatch').hidden=!features134;
-  $('otaAssign').disabled=!token||!real||!files.length;
-  $('otaUpload').disabled=!token||otaUploading;
-  $('otaTaskTarget').textContent=real?`${L('target','目标')}: ${id} · ${L('now','当前')}${v.fw} · HW${v.hardware_version} · ${v.online?L('online, can upgrade now','在线，可立即请求升级'):L('offline, task waits for device','离线，任务等待设备上线')}`:L('select a bound real device first','请先选择当前账号绑定的真实设备');
-  if(lastOTATarget!==id){lastOTATarget=id;$('otaTaskStatus').textContent='';$('otaCancel').style.display='none';if(v?.hardware_version)$('otaHardware').value=v.hardware_version;refreshOTATasks();}
+ const ids=otaIDs(),keep=$('otaRelease').value,simOnly=ids.length&&ids.every(id=>otaOverview.devices.find(d=>d.device_id===id)?.kind==='simulation');
+ const options=[...binaryReleases.map(f=>({value:'bin:'+f.id,text:`${f.version} · HW${f.hardware_version} · 真实固件 · ${f.size} 字节`})),...(otaOverview.simulation_versions||[]).map(v=>({value:'sim:'+v,text:v+' · 模拟设备升级'}))];
+ $('otaRelease').replaceChildren();for(const f of options){const o=document.createElement('option');o.value=f.value;o.textContent=f.text;$('otaRelease').appendChild(o);}
+ if(simOnly&&!otaUserPickedPackage&&otaOverview.simulation_versions.length)$('otaRelease').value='sim:'+otaOverview.simulation_versions[0];else if(options.some(o=>o.value===keep))$('otaRelease').value=keep;
+ $('otaAssign').disabled=!token||!ids.length||!options.length||otaPreviewBusy;
+ $('otaAssign').textContent=ids.length>1?`批量升级（${ids.length} 台）`:'升级选中设备';
+ $('otaUpload').disabled=!token||otaUploading;
+ $('otaTaskTarget').textContent=ids.length?`已选 ${ids.length} 台（来自“我的设备”）：\n${ids.join(' · ')}`:'请先在“我的设备”勾选要升级的设备';
+ renderOTADevices();renderOTABatches();
 }
-async function loadBinaryReleases(){if(!token)return;try{const d=await api('/api/eviyos/ota/firmwares','GET');if(d.ok){binaryReleases=d.firmwares||[];refreshOTASelection();}}catch(e){$('otaUploadStatus').textContent=L('firmware list read failed: ','读取固件列表失败：')+e.message;}}
-$('otaUpload').onclick=async()=>{
-  const file=$('otaBin').files[0];if(!file)return $('otaUploadStatus').textContent=L('choose an app .bin file','请选择应用 .bin 文件');
-  const form=new FormData();form.append('file',file);form.append('hardware_version',$('otaHardware').value);form.append('notes',$('otaNotes').value);form.append('confirm_hardware',String($('otaManualHardware').checked));
-  otaUploading=true;refreshOTASelection();$('otaUploadStatus').textContent=L('uploading and verifying image…','正在上传并验证镜像…');
-  try{const r=await fetch('/api/eviyos/ota/firmwares',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});const d=await r.json();if(!d.ok)throw Error(d.error||'上传失败');const f=d.firmware;$('otaUploadStatus').textContent=`${L('uploaded, not yet dispatched','上传成功，尚未下发')}\n${L('sw','软件')}${f.version} · ${L('hw','硬件')}${f.hardware_version} · ${f.size}${L(' bytes','字节')}\nMD5 ${f.md5}\nSHA256 ${f.sha256}\n${L('hw info: ','硬件信息：')}${f.hardware_source==='embedded'?L('embedded manifest verified','镜像内置清单已验证'):L('manually confirmed','用户人工确认')}`;await loadBinaryReleases();$('otaRelease').value=f.id;}
-  catch(e){$('otaUploadStatus').textContent=L('upload failed: ','上传失败：')+e.message;}
-  finally{otaUploading=false;refreshOTASelection();}
-};
+function renderOTADevices(){const ids=otaIDs();$('otaDevices').replaceChildren();if(!ids.length){$('otaDevices').innerHTML='<tr><td colspan="8">尚未选择设备</td></tr>';return;}
+ const choice=otaChoice(),f=binaryReleases.find(f=>f.id===choice.release_id),target=choice.kind==='simulation'?choice.version:f?.version;
+ for(const id of ids){const d=otaOverview.devices.find(d=>d.device_id===id),m=deviceMetadata.get(id),t=d.latest_task;const tr=document.createElement('tr');tr.innerHTML=`<td>${escapeHTML(id)}</td><td>${d.kind==='simulation'?'模拟':'真实'} · ${m?.online?'在线':'离线'}</td><td>${escapeHTML(d.current_version||'—')}</td><td>${escapeHTML(target||'—')}<br><span class="mini">${escapeHTML(otaCompat(id))}</span></td><td>${t?`${escapeHTML(t.from_version)} → ${escapeHTML(t.target_version)}<br>${otaName(t.status)}${t.sample?' · 示例历史':''}${t.error?'<br>'+escapeHTML(t.error):''}`:'暂无升级记录'}</td><td>${otaProgress(t)}</td><td>${otaTime(t?.updated_at)}</td><td><button class="otaHistoryButton">升级记录</button>${t?.status==='pending'&&d.kind==='native'?'<button class="otaCancelButton">取消待下发</button>':''}</td>`;
+ tr.querySelector('.otaHistoryButton').onclick=()=>showOTAHistory(id);const cancel=tr.querySelector('.otaCancelButton');if(cancel)cancel.onclick=async()=>{const r=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-cancel`,'POST',{task_id:t.id});if(!r.ok)$('otaFeedback').textContent=r.error;await refreshOTAOverview();};$('otaDevices').appendChild(tr);}
+}
+function otaTaskTable(tasks){return '<table><thead><tr><th>设备 ID</th><th>版本</th><th>状态</th><th>进度</th><th>更新时间</th><th>结果</th></tr></thead><tbody>'+tasks.map(t=>`<tr><td>${escapeHTML(t.device_id)}</td><td>${escapeHTML(t.from_version||'—')} → ${escapeHTML(t.target_version||'—')}</td><td>${otaName(t.status)}${t.kind==='simulation'?' · 模拟':''}${t.sample?' · 示例历史':''}</td><td>${otaProgress(t)}</td><td>${otaTime(t.updated_at)}</td><td>${escapeHTML(t.error||t.actual_version||'—')}</td></tr>`).join('')+'</tbody></table>';}
+function renderOTABatches(){const select=$('otaBatchSelect'),batches=otaOverview.batches||[];select.replaceChildren();if(!batches.length){$('otaTaskStatus').textContent='暂无升级批次';return;}
+ if(!batches.some(b=>b.id===otaBatchID))otaBatchID=batches[0].id;
+ for(const b of batches){const o=document.createElement('option');o.value=b.id;o.textContent=`${otaTime(b.created_at)} · ${b.results.length} 台 · ${b.kind==='simulation'?'模拟':'真实'} · ${b.id}`;select.appendChild(o);}select.value=otaBatchID;
+ const batch=batches.find(b=>b.id===otaBatchID);localStorage.setItem('eviyos_ota_batch_'+user,otaBatchID);
+ $('otaTaskStatus').innerHTML=otaTaskTable(batch.results.map(x=>x.task||{device_id:x.device_id,status:x.state,error:x.error,kind:batch.kind}));
+}
+async function showOTAHistory(id){otaHistoryDevice=id;$('otaHistoryPanel').hidden=false;$('otaHistoryPanel').open=true;$('otaHistoryTitle').textContent=id+' · 升级历史';try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-tasks`,'GET');if(otaHistoryDevice!==id)return;if(!d.ok)throw Error(d.error);const tasks=(d.tasks||[]).sort((a,b)=>b.updated_at-a.updated_at);$('otaHistory').innerHTML=tasks.length?otaTaskTable(tasks):'暂无升级记录';}catch(e){$('otaHistory').textContent=e.message;}}
+async function refreshOTAOverview(){if(!token||otaOverviewBusy)return;otaOverviewBusy=true;const authToken=token;try{const d=await api('/api/eviyos/ota/overview','GET');if(token!==authToken)return;if(!d.ok)throw Error(d.error);otaOverview=d;refreshOTASelection();if(otaHistoryDevice&&$('otaHistoryPanel').open)await showOTAHistory(otaHistoryDevice);}catch(e){$('otaFeedback').textContent='升级记录读取失败：'+e.message;}finally{otaOverviewBusy=false;}}
+async function refreshOTATasks(){await refreshOTAOverview();}
+async function loadBinaryReleases(){if(!token)return;try{const d=await api('/api/eviyos/ota/firmwares','GET');if(d.ok){binaryReleases=d.firmwares||[];refreshOTASelection();}}catch(e){$('otaUploadStatus').textContent='固件列表读取失败：'+e.message;}}
+$('otaRelease').onchange=()=>{otaUserPickedPackage=true;renderOTADevices();};
+$('otaBatchSelect').onchange=()=>{otaBatchID=$('otaBatchSelect').value;renderOTABatches();};
+$('otaUpload').onclick=async()=>{const file=$('otaBin').files[0];if(!file)return $('otaUploadStatus').textContent='请选择应用 .bin 文件';const form=new FormData();form.append('file',file);form.append('hardware_version',$('otaHardware').value);form.append('notes',$('otaNotes').value);form.append('confirm_hardware',String($('otaManualHardware').checked));otaUploading=true;refreshOTASelection();$('otaUploadStatus').textContent='正在上传并验证镜像…';try{const r=await fetch('/api/eviyos/ota/firmwares',{method:'POST',headers:{Authorization:'Bearer '+token},body:form}),d=await r.json();if(!d.ok)throw Error(d.error);const f=d.firmware;$('otaUploadStatus').textContent=`上传成功，尚未下发\n${f.version} · HW${f.hardware_version} · ${f.size} 字节\nMD5 ${f.md5}\nSHA256 ${f.sha256}`;await loadBinaryReleases();otaUserPickedPackage=true;$('otaRelease').value='bin:'+f.id;renderOTADevices();}catch(e){$('otaUploadStatus').textContent='上传失败：'+e.message;}finally{otaUploading=false;refreshOTASelection();}};
 $('otaAssign').onclick=async()=>{
-  const id=$('ctlDev').value,f=binaryReleases.find(f=>f.id===$('otaRelease').value);if(!id||!f)return;
-  if(!confirm(`${L('confirm upgrade','确认给')} ${id} ${L('to','升级到')} ${f.version} (HW${f.hardware_version})? ${L('device may download and reboot immediately.','设备可能立即下载并重启。')}`))return;
-  $('otaTaskStatus').textContent=L('creating task…','正在创建任务…');
-  try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-task`,'POST',{release_id:f.id});if(!d.ok)throw Error(d.error||L('create failed','创建失败'));await refreshOTATasks();}catch(e){$('otaTaskStatus').textContent=L('create failed: ','创建失败：')+e.message;}
+ const ids=otaIDs(),choice=otaChoice();if(!ids.length)return;const input={device_ids:[...ids],...choice,preview:true};otaPreviewBusy=true;refreshOTASelection();
+ try{const pre=await api('/api/eviyos/ota/batches','POST',input);if(!pre.ok)throw Error(pre.error||'预检失败');const review=pre.results.map(x=>`${x.device_id}: ${otaName(x.state)}${x.error?' — '+x.error:''}`).join('\n');
+ $('otaFeedback').textContent=review;if(!pre.results.some(x=>['ready','offline_waiting'].includes(x.state)))return;
+ if(!confirm(`确认升级以下设备？\n目标：${choice.kind==='simulation'?choice.version:binaryReleases.find(f=>f.id===choice.release_id)?.version}\n${review}\n仅给兼容设备创建任务；本次名单提交后固定。`))return;
+ const request_id=globalThis.crypto?.randomUUID?.()||('ota-'+Date.now()+'-'+Math.random().toString(16).slice(2));
+ const d=await api('/api/eviyos/ota/batches','POST',{...input,preview:false,request_id});if(!d.ok)throw Error(d.error||'任务创建失败');otaBatchID=d.batch_id;localStorage.setItem('eviyos_ota_batch_'+user,otaBatchID);$('otaFeedback').textContent=`已提交 ${ids.length} 台设备的升级预检结果；批次 ${otaBatchID}`;await refreshOTAOverview();
+ }catch(e){$('otaFeedback').textContent='升级失败：'+e.message;}finally{otaPreviewBusy=false;refreshOTASelection();}
 };
-async function refreshOTATasks(){const id=$('ctlDev').value,v=deviceMetadata.get(id);if(!token||v?.transport!=='mqtt'||v.simulated)return;
-  try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-tasks`,'GET');if(!d.ok)return;if(id!==$('ctlDev').value)return;const tasks=d.tasks||[];$('otaTaskStatus').textContent=tasks.length?tasks.map(t=>`${t.from_version} → ${t.target_version}：${otaName(t.status)}\n任务 ${t.id}${t.error?'\n'+t.error:''}`).join('\n\n'):L('no upgrade tasks','暂无升级任务');const pending=tasks.find(t=>t.status==='pending');$('otaCancel').style.display=pending?'inline-block':'none';$('otaCancel').dataset.taskId=pending?.id||'';}catch(e){$('otaTaskStatus').textContent=L('task read failed: ','读取任务失败：')+e.message;}}
-$('otaCancel').onclick=async()=>{const id=$('ctlDev').value,d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-cancel`,'POST',{task_id:$('otaCancel').dataset.taskId});if(!d.ok)$('otaTaskStatus').textContent=d.error;else refreshOTATasks();};
-setInterval(refreshOTATasks,3000);setInterval(loadBinaryReleases,15000);loadBinaryReleases();
-
-// ---- firmware OTA ----
-function loadFw(){api('/api/eviyos/firmwares','GET').then(d=>{
-  const s=$('fwSel');s.innerHTML='';(d.firmwares||[]).forEach(f=>{
-    const o=document.createElement('option');o.value=f.version;
-    o.textContent=f.version+' — '+(f.notes||'');s.appendChild(o);});});}
-$('btnOTA').onclick=()=>{const ids=grpTargets('chkGrpMedia','mediaDev').filter(id=>deviceMetadata.get(id)?.transport!=='mqtt'),ver=$('fwSel').value;
-  if(!ids.length)return term('no simulator control target selected');if(!ver)return;
-  ids.forEach(id=>{term(`> ota push ${ver} → ${id}`);
-    api(`/api/eviyos/devices/${id}/ota`,'POST',{version:ver}).then(d=>{
-      $('otaStat').textContent=d.ok?`pushed ${ids.length} — flashing…`:'ERR '+(d.error||'');
-      if(d.ok)pollOTA(id,ver);});});};
-function pollOTA(id,ver){const t0=Date.now();
-  const iv=setInterval(()=>{api(`/api/eviyos/devices/${id}/events`,'GET').then(d=>{
-    const evs=(d.events||[]).filter(e=>e.event.startsWith('ota_'));
-    const ev=evs[0];
-    if(ev){$('otaStat').textContent=ev.event+' '+(ev.data||'');
-      if(['ota_done','ota_fail'].includes(ev.event)){clearInterval(iv);
-        if(ev.event==='ota_done')setTimeout(refresh,4000);}}
-    if(Date.now()-t0>40000)clearInterval(iv);});},1500);}
-
-// Batch tasks retain individual results and require a preflight review.
-let otaBatchID='';
-$('otaBatch').onclick=async()=>{
- const ids=[...grpChecked],release_id=$('otaRelease').value;
- if(!ids.length||!release_id)return term('请选择设备和固件');
- const input={device_ids:ids,release_id,preview:true};
- try{
-  const preview=await api('/api/eviyos/ota/batches','POST',input);
-  if(!preview.ok)throw Error(preview.error||'预检失败');
-  const review=preview.results.map(x=>`${x.device_id}: ${x.state}${x.error?' — '+x.error:''}`).join('\n');
-  if(!confirm(review+'\n\n为可升级设备建立任务？离线设备等待上线。'))return;
-  const result=await api('/api/eviyos/ota/batches','POST',{...input,preview:false,request_id:crypto.randomUUID()});
-  if(!result.ok)throw Error(result.error||'批量创建失败');
-  otaBatchID=result.batch_id;await refreshOTABatch();
- }catch(e){$('otaTaskStatus').textContent=e.message;}
-};
-async function refreshOTABatch(){if(!otaBatchID)return;try{
- const d=await api('/api/eviyos/ota/batches/'+otaBatchID,'GET');if(!d.ok)return;
- $('otaTaskStatus').textContent=d.results.map(x=>`${x.device_id}: ${otaName(x.state)}${x.error?' — '+x.error:''}`).join('\n');
- if(d.results.some(x=>['pending','requested','offered','downloading','reboot_pending'].includes(x.state)))setTimeout(refreshOTABatch,3000);
- }catch(e){$('otaTaskStatus').textContent=e.message;}}
+setInterval(refreshOTAOverview,3000);setInterval(loadBinaryReleases,15000);loadBinaryReleases();refreshOTAOverview();
 
 // ---- video library ----
 let vids=[];
@@ -896,7 +868,7 @@ $('btnKs').onclick=()=>{const ids=grpTargets('chkGrpMedia','mediaDev').filter(id
     term(`[${id}] `+(d.ok?`keystone ${JSON.stringify(ksv())} (needs fw≥1.4.0)`:'ERR '+(d.error||'')))));};
 $('btnKsR').onclick=()=>{['ksT','ksB','ksL','ksR'].forEach(i=>$(i).value=0);$('btnKs').click();};
 
-loadFw();loadVids();
+loadVids();
 
 // ---- i18n: EN ↔ 中文 toggle ----
 const ZH={
@@ -987,7 +959,7 @@ new MutationObserver(muts=>{if(_langBusy)return;
 }).observe(document.body,{childList:true,subtree:true});
 
 // ---- panel drag & drop reorder (⠿ handle; order persists) ----
-const PANEL_ORD='eviyos_panels2';let dragId=null;
+const PANEL_ORD='eviyos_panels3';let dragId=null;
 function savePanelOrder(){localStorage.setItem(PANEL_ORD,
   JSON.stringify([...$('panels').children].map(p=>p.id)));}
 function loadPanelOrder(){try{const o=JSON.parse(localStorage.getItem(PANEL_ORD)||'[]');

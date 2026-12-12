@@ -66,6 +66,7 @@ type pendingCmd struct {
 	ch     chan DevMsg
 }
 type Hub struct {
+	simOTA    *SimOTAService
 	media     *MediaService
 	ota       *OTAService
 	mqttReady bool
@@ -408,6 +409,10 @@ func (h *Hub) ServeDeviceWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.id = m.DeviceID
+	d.session = randHex(12)
+	if sessionID.MatchString(m.Session) {
+		d.session = m.Session
+	}
 	d.fw = m.FW
 
 	if !h.store.DeviceExists(d.id) {
@@ -455,6 +460,13 @@ func (h *Hub) ServeDeviceWS(w http.ResponseWriter, r *http.Request) {
 	h.devs[d.id] = d
 	h.mu.Unlock()
 	log.Printf("[hub] %s online (fw=%s)", d.id, d.fw)
+	if h.simOTA != nil && simulationID(d.id) {
+		meta := h.store.metadata(d.id)
+		meta.Transport = "websocket"
+		meta.Simulated = true
+		_ = h.store.saveMetadata(d.id, meta)
+		h.simOTA.OnLogin(d.id, d.fw, d.session)
+	}
 
 	defer func() {
 		h.mu.Lock()
@@ -545,6 +557,9 @@ func (h *Hub) ServeDeviceWS(w http.ResponseWriter, r *http.Request) {
 			d.writeJSON(&DevMsg{Type: "bind_code", Code: code, TTL: bindCodeTTL})
 			h.store.LogEvent(d.id, "bind_code_issued", "")
 		case "event":
+			if h.simOTA != nil {
+				h.simOTA.RecordEvent(d, msg.Event, msg.Data)
+			}
 			data, _ := json.Marshal(msg.Data)
 			h.store.LogEvent(d.id, msg.Event, string(data))
 		case "video_pull_start":

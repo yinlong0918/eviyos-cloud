@@ -60,6 +60,14 @@ func main() {
 	if err := StartMQTT(hub, *addr); err != nil {
 		log.Fatalf("MQTT configuration: %v", err)
 	}
+	if *addr == ":6035" {
+		sim, err := NewSimOTAService(store, hub)
+		if err != nil {
+			log.Fatalf("sim OTA setup: %v", err)
+		}
+		api.simOTA = sim
+		hub.simOTA = sim
+	}
 	mux := http.NewServeMux()
 	if enabled134 {
 		mux.HandleFunc("/media/bin/", media.download)
@@ -72,6 +80,7 @@ func main() {
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 
+	mux.HandleFunc("/api/eviyos/ota/overview", api.handleOTAOverview)
 	mux.HandleFunc("/api/eviyos/ota/firmwares", api.handleOTAFirmwares)
 	mux.HandleFunc("/ota/latest", ota.latest)
 	mux.HandleFunc("/ota/upgrade/report", ota.report)

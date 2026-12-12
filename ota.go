@@ -65,6 +65,10 @@ type FirmwareRelease struct {
 	CreatedAt       int64  `json:"created_at"`
 }
 type OTATask struct {
+	Kind          string `json:"kind,omitempty"`
+	Progress      *int   `json:"progress,omitempty"`
+	Sample        bool   `json:"sample,omitempty"`
+	ActualVersion string `json:"actual_version,omitempty"`
 	ID            string `json:"id"`
 	DeviceID      string `json:"device_id"`
 	ReleaseID     string `json:"release_id"`
@@ -409,6 +413,9 @@ func (a *API) handleDeviceOTA(w http.ResponseWriter, r *http.Request, id, action
 	}
 	if r.Method == "GET" {
 		tasks, e := a.ota.tasks(id)
+		if a.simOTA != nil {
+			tasks = append(tasks, a.simOTA.history(id)...)
+		}
 		if e != nil {
 			writeErr(w, 500, "读取任务失败")
 			return

@@ -86,7 +86,15 @@ func (a *API) handleOTABatches(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
+		if r.URL.Path == "/api/eviyos/ota/batches" {
+			a.handleOTAOverview(w, r)
+			return
+		}
 		id := strings.TrimPrefix(r.URL.Path, "/api/eviyos/ota/batches/")
+		if strings.HasPrefix(id, "sb") && a.simOTA != nil {
+			a.simOTA.getBatch(w, uid, id)
+			return
+		}
 		var raw string
 		if a.store.db.QueryRow("SELECT results FROM ota_batches WHERE id=? AND user_id=?", id, uid).Scan(&raw) != nil {
 			writeErr(w, 404, "batch unavailable")
@@ -105,6 +113,8 @@ func (a *API) handleOTABatches(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
+		Kind      string   `json:"kind"`
+		Version   string   `json:"version"`
 		DeviceIDs []string `json:"device_ids"`
 		ReleaseID string   `json:"release_id"`
 		RequestID string   `json:"request_id"`
@@ -116,6 +126,18 @@ func (a *API) handleOTABatches(w http.ResponseWriter, r *http.Request) {
 	}
 	if !in.Preview && in.RequestID == "" {
 		writeErr(w, 400, "request_id required for idempotent submission")
+		return
+	}
+	if in.Kind == "simulation" {
+		if a.simOTA == nil {
+			writeErr(w, 422, "模拟升级仅在测试环境启用")
+			return
+		}
+		a.simOTA.handleBatch(w, r, uid, in.DeviceIDs, in.Version, in.RequestID, in.Preview)
+		return
+	}
+	if in.Kind != "" && in.Kind != "native" {
+		writeErr(w, 400, "unknown upgrade kind")
 		return
 	}
 	// Authorize every ID BEFORE any side effect, including expiry/creation.

@@ -20,6 +20,7 @@ import (
 )
 
 type API struct {
+	simOTA   *SimOTAService
 	media    *MediaService
 	syncPlay *SyncService
 	ota      *OTAService
