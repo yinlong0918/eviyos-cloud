@@ -52,6 +52,9 @@ func compareVersion(a, b string) (int, error) {
 }
 
 type FirmwareRelease struct {
+	Filename        string `json:"filename"`
+	Deleted         bool   `json:"deleted"`
+	CanManage       bool   `json:"can_manage"`
 	ID              string `json:"id"`
 	Version         string `json:"version"`
 	HardwareVersion string `json:"hardware_version"`
@@ -100,6 +103,7 @@ func NewOTAService(s *Store, dir, base, legacy string) (*OTAService, error) {
 		return nil, e
 	}
 	_, e = s.db.Exec(`CREATE TABLE IF NOT EXISTS firmware_releases(id TEXT PRIMARY KEY,version TEXT NOT NULL,hardware_version TEXT NOT NULL,hardware_profile TEXT NOT NULL,size INTEGER NOT NULL,md5 TEXT NOT NULL,sha256 TEXT UNIQUE NOT NULL,image_sha256 TEXT NOT NULL,notes TEXT NOT NULL,hardware_source TEXT NOT NULL,created_at INTEGER NOT NULL,created_by INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS firmware_catalog(release_id TEXT PRIMARY KEY,filename TEXT NOT NULL DEFAULT '',deleted INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS ota_tasks(id TEXT PRIMARY KEY,device_id TEXT NOT NULL,release_id TEXT NOT NULL,from_version TEXT NOT NULL,target_version TEXT NOT NULL,status TEXT NOT NULL,error TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,boot_session TEXT NOT NULL DEFAULT '');
  CREATE UNIQUE INDEX IF NOT EXISTS idx_ota_one_active ON ota_tasks(device_id) WHERE status IN ('pending','requested','offered','downloading','reboot_pending');
  CREATE TABLE IF NOT EXISTS ota_hw_migrations(task_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,sha256 TEXT NOT NULL,expires_at INTEGER NOT NULL,consumed_at INTEGER NOT NULL DEFAULT 0);
@@ -187,8 +191,14 @@ func validateFirmware(data []byte, hardware, ack string) (FirmwareRelease, error
 				HardwareVersion string `json:"hardware_version"`
 				HardwareProfile string `json:"hardware_profile"`
 			}
-			if json.Unmarshal(body[:end], &m) != nil || m.Schema != 1 || m.Version != f.Version || m.HardwareVersion != f.HardwareVersion || m.HardwareProfile != f.HardwareProfile {
-				return f, errors.New("嵌入硬件清单与选择的硬件不匹配")
+			if json.Unmarshal(body[:end], &m) != nil || m.Schema != 1 {
+				return f, errors.New("固件内嵌清单格式或 schema 无效")
+			}
+			if m.Version != f.Version {
+				return f, fmt.Errorf("BIN 内部版本不一致：应用版本 %s，清单版本 %s；请重新编译正确的固件", f.Version, m.Version)
+			}
+			if m.HardwareVersion != f.HardwareVersion || m.HardwareProfile != f.HardwareProfile {
+				return f, fmt.Errorf("硬件型号不匹配：BIN 为 HW%s / %s，所选为 HW%s / %s", m.HardwareVersion, m.HardwareProfile, f.HardwareVersion, f.HardwareProfile)
 			}
 			f.HardwareSource = "embedded"
 		} else {
@@ -205,17 +215,17 @@ func validateFirmware(data []byte, hardware, ack string) (FirmwareRelease, error
 }
 func scanRelease(row interface{ Scan(...any) error }) (FirmwareRelease, error) {
 	var f FirmwareRelease
-	e := row.Scan(&f.ID, &f.Version, &f.HardwareVersion, &f.HardwareProfile, &f.Size, &f.MD5, &f.SHA256, &f.ImageSHA256, &f.Notes, &f.HardwareSource, &f.CreatedAt)
+	e := row.Scan(&f.ID, &f.Version, &f.HardwareVersion, &f.HardwareProfile, &f.Size, &f.MD5, &f.SHA256, &f.ImageSHA256, &f.Notes, &f.HardwareSource, &f.CreatedAt, &f.Filename, &f.Deleted)
 	return f, e
 }
 
-const releaseColumns = "id,version,hardware_version,hardware_profile,size,md5,sha256,image_sha256,notes,hardware_source,created_at"
+const releaseColumns = "id,version,hardware_version,hardware_profile,size,md5,sha256,image_sha256,notes,hardware_source,created_at,COALESCE((SELECT filename FROM firmware_catalog WHERE release_id=firmware_releases.id),''),COALESCE((SELECT deleted FROM firmware_catalog WHERE release_id=firmware_releases.id),0)"
 
 func (o *OTAService) release(id string) (FirmwareRelease, error) {
 	return scanRelease(o.store.db.QueryRow("SELECT "+releaseColumns+" FROM firmware_releases WHERE id=?", id))
 }
 func (o *OTAService) releases() ([]FirmwareRelease, error) {
-	rows, e := o.store.db.Query("SELECT " + releaseColumns + " FROM firmware_releases ORDER BY created_at DESC")
+	rows, e := o.store.db.Query("SELECT " + releaseColumns + " FROM firmware_releases WHERE id NOT IN (SELECT release_id FROM firmware_catalog WHERE deleted=1) ORDER BY created_at DESC,id DESC")
 	if e != nil {
 		return nil, e
 	}
@@ -233,9 +243,22 @@ func (o *OTAService) releases() ([]FirmwareRelease, error) {
 func (o *OTAService) saveRelease(data []byte, f FirmwareRelease, uid int64) (FirmwareRelease, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	return o.saveReleaseLocked(data, f, uid)
+}
+func (o *OTAService) saveReleaseLocked(data []byte, f FirmwareRelease, uid int64, replaceIDs ...string) (FirmwareRelease, error) {
 	var existing string
 	if o.store.db.QueryRow("SELECT id FROM firmware_releases WHERE sha256=?", f.SHA256).Scan(&existing) == nil {
-		return o.release(existing)
+		f, e := o.release(existing)
+		if e == nil && f.Deleted {
+			var owner int64
+			o.store.db.QueryRow("SELECT created_by FROM firmware_releases WHERE id=?", existing).Scan(&owner)
+			if owner != uid {
+				return f, errors.New("该文件由其他用户管理")
+			}
+			_, e = o.store.db.Exec("UPDATE firmware_catalog SET deleted=0 WHERE release_id=?", existing)
+			f.Deleted = false
+		}
+		return f, e
 	}
 	f.ID = "f" + randHex(12)
 	f.CreatedAt = time.Now().Unix()
@@ -259,7 +282,22 @@ func (o *OTAService) saveRelease(data []byte, f FirmwareRelease, uid int64) (Fir
 	if e = os.Rename(name, path); e != nil {
 		return f, e
 	}
-	_, e = o.store.db.Exec(`INSERT INTO firmware_releases(id,version,hardware_version,hardware_profile,size,md5,sha256,image_sha256,notes,hardware_source,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, f.ID, f.Version, f.HardwareVersion, f.HardwareProfile, f.Size, f.MD5, f.SHA256, f.ImageSHA256, f.Notes, f.HardwareSource, f.CreatedAt, uid)
+	tx, e := o.store.db.Begin()
+	if e != nil {
+		os.Remove(path)
+		return f, e
+	}
+	defer tx.Rollback()
+	_, e = tx.Exec(`INSERT INTO firmware_releases(id,version,hardware_version,hardware_profile,size,md5,sha256,image_sha256,notes,hardware_source,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, f.ID, f.Version, f.HardwareVersion, f.HardwareProfile, f.Size, f.MD5, f.SHA256, f.ImageSHA256, f.Notes, f.HardwareSource, f.CreatedAt, uid)
+	if e == nil {
+		_, e = tx.Exec("INSERT INTO firmware_catalog(release_id,filename) VALUES(?,?)", f.ID, f.Filename)
+	}
+	if e == nil && len(replaceIDs) > 0 && replaceIDs[0] != "" {
+		_, e = tx.Exec("INSERT INTO firmware_catalog(release_id,deleted) VALUES(?,1) ON CONFLICT(release_id) DO UPDATE SET deleted=1", replaceIDs[0])
+	}
+	if e == nil {
+		e = tx.Commit()
+	}
 	if e != nil {
 		os.Remove(path)
 	}
@@ -281,6 +319,11 @@ func (a *API) handleOTAFirmwares(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, "读取固件失败")
 			return
 		}
+		for i := range list {
+			var owner int64
+			a.store.db.QueryRow("SELECT created_by FROM firmware_releases WHERE id=?", list[i].ID).Scan(&owner)
+			list[i].CanManage = owner == uid
+		}
 		writeJSON(w, 200, map[string]any{"ok": true, "firmwares": list})
 		return
 	}
@@ -294,7 +337,7 @@ func (a *API) handleOTAFirmwares(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer r.MultipartForm.RemoveAll()
-	file, _, e := r.FormFile("file")
+	file, header, e := r.FormFile("file")
 	if e != nil {
 		writeErr(w, 400, "请选择应用.bin文件")
 		return
@@ -310,12 +353,50 @@ func (a *API) handleOTAFirmwares(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, e.Error())
 		return
 	}
+	if expected := strings.TrimSpace(r.FormValue("expected_md5")); expected != "" && !strings.EqualFold(expected, f.MD5) {
+		writeErr(w, 400, "上传文件 MD5 与本地声明不一致，请重新选择文件上传")
+		return
+	}
+	f.Filename = filepath.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
+	if len(f.Filename) > 255 {
+		writeErr(w, 400, "文件名过长")
+		return
+	}
+	expected := strings.TrimSpace(r.FormValue("version"))
+	if expected != "" && expected != f.Version {
+		writeErr(w, 400, "输入版本号与 BIN 内嵌版本不一致，实际为 "+f.Version)
+		return
+	}
 	f.Notes = r.FormValue("notes")
 	if len(f.Notes) > 2000 {
 		writeErr(w, 400, "说明最多2000字节")
 		return
 	}
-	f, e = a.ota.saveRelease(data, f, uid)
+	replaceID := r.FormValue("replace_id")
+	a.ota.mu.Lock()
+	if replaceID != "" {
+		var owner int64
+		old, err := a.ota.release(replaceID)
+		a.store.db.QueryRow("SELECT created_by FROM firmware_releases WHERE id=?", replaceID).Scan(&owner)
+		if err != nil || old.Deleted || owner != uid {
+			a.ota.mu.Unlock()
+			writeErr(w, 403, "只能替换自己上传的可用固件")
+			return
+		}
+		if old.SHA256 == f.SHA256 {
+			a.ota.mu.Unlock()
+			writeErr(w, 400, "替换文件与原文件相同")
+			return
+		}
+		var duplicate string
+		if a.store.db.QueryRow("SELECT id FROM firmware_releases WHERE sha256=?", f.SHA256).Scan(&duplicate) == nil {
+			a.ota.mu.Unlock()
+			writeErr(w, 409, "替换文件已在固件库中，请直接选择该固件")
+			return
+		}
+	}
+	f, e = a.ota.saveReleaseLocked(data, f, uid, replaceID)
+	a.ota.mu.Unlock()
 	if e != nil {
 		writeErr(w, 500, "保存固件失败")
 		return
@@ -351,8 +432,8 @@ func (o *OTAService) tasks(id string) ([]OTATask, error) {
 }
 func (o *OTAService) validateTask(id, releaseID string) (string, error) {
 	f, e := o.release(releaseID)
-	if e != nil {
-		return "", errors.New("固件不存在")
+	if e != nil || f.Deleted {
+		return "", errors.New("固件不存在或已删除")
 	}
 	meta := o.store.metadata(id)
 	if meta.Simulated || meta.Transport != "mqtt" {
@@ -429,6 +510,7 @@ func (a *API) handleDeviceOTA(w http.ResponseWriter, r *http.Request, id, action
 	}
 	var in struct {
 		ReleaseID string `json:"release_id"`
+		Version   string `json:"version"`
 		TaskID    string `json:"task_id"`
 	}
 	if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) != nil {
@@ -455,7 +537,15 @@ func (a *API) handleDeviceOTA(w http.ResponseWriter, r *http.Request, id, action
 		session = d.session
 	}
 	a.hub.mu.RUnlock()
-	task, e := a.ota.createTask(id, in.ReleaseID, session)
+	a.ota.mu.Lock()
+	releaseID, e := a.ota.resolveRelease(id, in.Version, in.ReleaseID)
+	if e != nil {
+		a.ota.mu.Unlock()
+		writeErr(w, 409, e.Error())
+		return
+	}
+	task, e := a.ota.createTask(id, releaseID, session)
+	a.ota.mu.Unlock()
 	if e != nil {
 		writeErr(w, 409, e.Error())
 		return
@@ -566,6 +656,10 @@ func (o *OTAService) noUpdate(w http.ResponseWriter, message string) {
 }
 func (o *OTAService) latest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.RawQuery == "" {
+		o.latestCatalog(w)
+		return
+	}
 	id := r.URL.Query().Get("device_id")
 	if !physicalID.MatchString(id) {
 		if o.legacy != nil {

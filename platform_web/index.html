@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Genlyn_Platform · 投影与显示</title>
+  <link rel="icon" type="image/svg+xml" href="/devices/logo.svg">
+  <style>
+    * {box-sizing:border-box}
+    body {margin:0;background:#f6f7fb;color:#192039;font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+    header {background:#fff;border-bottom:1px solid #e4e7ef}
+    .wrap {width:min(1140px,92%);margin:auto}
+    header .wrap,.brand,.service,.open {display:flex;align-items:center}
+    header .wrap {height:76px;justify-content:space-between}
+    .brand {font-size:23px;letter-spacing:-.8px;font-weight:730}
+    .brand img {width:36px;margin-right:11px}
+    .brand span {color:#778099;font-weight:420;margin-left:6px}
+    .service {gap:9px;font-size:13px;color:#616b86}
+    .service:before {content:"";width:7px;height:7px;background:#8c96a8;border-radius:50%}
+    .service[data-live="yes"]:before {background:#0aa675;box-shadow:0 0 0 4px #ebf9f3}
+    .service[data-live="no"]:before {background:#cd5a25}
+    main {padding:clamp(44px,8vh,96px) 0 56px}
+    h1,h2,p {margin:0}
+    h1 {font-size:clamp(31px,4vw,43px);line-height:1.3;letter-spacing:-1.1px}
+    p {color:#68738e;margin-top:10px}
+    nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:34px}
+    a {display:flex;flex-direction:column;border:1px solid #e2e6f1;border-radius:20px;background:white;overflow:hidden;
+       box-shadow:0 4px 10px #202d5305;color:inherit;text-decoration:none;transition:box-shadow .2s,border-color .2s}
+    a:hover,a:focus-visible {border-color:var(--hue);box-shadow:0 12px 35px #303e7114;outline:none}
+    .art {width:100%;display:block;color:var(--hue);background:radial-gradient(ellipse at 50% 100%,#ffffffa8,transparent 70%),var(--paper)}
+    .copy {display:flex;flex:1;flex-direction:column;padding:26px 27px 24px}
+    h2 {font-size:22px;line-height:1.4;letter-spacing:-.4px}
+    .copy p {font-size:14px;line-height:1.9;margin-bottom:30px}
+    .copy h2 + .open {padding-top:14px}
+    .open {margin-top:auto;gap:10px;color:var(--hue);font-weight:600;font-size:14px}
+    .open svg {width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .open small {font-weight:400;color:#6e7791;margin-left:auto;font-size:12px}
+    @media(max-width:900px) {nav{gap:13px}.copy{padding:20px 16px}h2{font-size:19px}}
+    @media(max-width:735px) {
+      header .wrap{height:64px}.brand{font-size:18px}.brand img{width:29px;margin-right:7px}.service{font-size:11px}
+      nav{grid-template-columns:1fr;margin-top:24px}main{padding-top:32px}
+      a{flex-direction:row;border-radius:15px}.art{width:30%;max-width:165px}.copy{padding:18px}.copy p{margin:5px 0 14px;line-height:1.6;font-size:13px}
+    }
+    @media(max-width:400px){.brand span,.open small{display:none}.art{width:26%}.copy{padding:15px}}
+  </style>
+</head>
+<body>
+  <header><div class="wrap">
+    <div class="brand"><img src="/devices/logo.svg" alt="">Genlyn<span>Platform</span></div>
+    <div class="service" id="service" role="status">6035 · 正在连接</div>
+  </div></header>
+  <main class="wrap">
+    <h1>投影与显示</h1>
+    <nav aria-label="平台服务">
+      <a href="/devices/" style="--hue:#5047d8;--paper:#e7e6ff">
+        <svg class="art" viewBox="0 0 360 196" aria-hidden="true">
+          <defs>
+            <linearGradient id="display" x2="1" y2="1"><stop stop-color="#252550"/><stop offset="1" stop-color="#4941c4"/></linearGradient>
+            <linearGradient id="ribbon"><stop stop-color="#968cff"/><stop offset=".58" stop-color="#64e0ff"/><stop offset="1" stop-color="#9580ff"/></linearGradient>
+            <path id="wave" d="M89 74Q135 147 185 90T271 74"/>
+          </defs>
+          <ellipse cx="180" cy="166" rx="91" ry="6" fill="#5446a6" opacity=".11"/>
+          <path d="M168 122h24v37h-24z" fill="#918bde"/><rect x="139" y="157" width="82" height="7" rx="3.5" fill="#6e69bc"/>
+          <rect x="80" y="29" width="200" height="112" rx="11" fill="#8178d5"/>
+          <rect x="80" y="25" width="200" height="112" rx="11" fill="#282557"/>
+          <rect x="89" y="34" width="182" height="94" rx="4" fill="url(#display)"/>
+          <g fill="none" stroke="url(#ribbon)" stroke-width="2">
+            <use href="#wave" opacity=".25" y="-16"/><use href="#wave" opacity=".5" y="-10"/><use href="#wave" opacity=".8" y="-5"/>
+            <use href="#wave"/><use href="#wave" y="5" opacity=".8"/><use href="#wave" y="10" opacity=".5"/><use href="#wave" y="16" opacity=".25"/>
+          </g>
+          <circle cx="180" cy="81" r="20" fill="white"/><path d="M175 72l14 9-14 9z" fill="currentColor"/>
+        </svg>
+        <div class="copy"><h2>HDMI 小板控制</h2>
+          <span class="open">进入控制台<svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></span>
+        </div>
+      </a>
+      <a href="/eviyos/" style="--hue:#087965;--paper:#daf3ef">
+        <svg class="art" viewBox="0 0 360 196" aria-hidden="true">
+          <defs>
+            <linearGradient id="lens" x2="1" y2="1"><stop stop-color="#102b48"/><stop offset=".58" stop-color="#24747e"/><stop offset="1" stop-color="#53edc6"/></linearGradient>
+            <pattern id="vent" width="8" height="9" patternUnits="userSpaceOnUse"><rect width="4" height="4" rx="1.5" fill="#5a9896"/></pattern>
+          </defs>
+          <ellipse cx="180" cy="158" rx="108" ry="9" fill="#18454b" opacity=".1"/>
+          <path d="M99 139h31v16H99zm131 0h31v16h-31z" fill="#3e7779"/>
+          <path d="M78 94l24-43q4-7 14-7h128q10 0 14 7l24 43z" fill="#fff" stroke="#b2dcd6"/>
+          <path d="M124 59h36m-41 8h38m-42 8h38" stroke="#b4dfd6" stroke-width="4" stroke-linecap="round"/>
+          <rect x="76" y="86" width="208" height="63" rx="13" fill="#83bcb6"/>
+          <rect x="76" y="83" width="208" height="61" rx="13" fill="#b2e1d9"/>
+          <rect x="94" y="100" width="77" height="29" fill="url(#vent)"/>
+          <circle cx="232" cy="107" r="42" fill="#26505e"/><circle cx="232" cy="104" r="36" fill="#102a3c"/>
+          <circle cx="232" cy="104" r="28" fill="url(#lens)" stroke="#61b9ad" stroke-width="2"/>
+          <path d="M217 101a16 16 0 0 1 13-13" stroke="#d1fffc" stroke-width="5" stroke-linecap="round" fill="none"/>
+        </svg>
+        <div class="copy"><h2>EVIYOS 管理</h2><p>进入原控制台，管理设备组、同步播放、Wi-Fi 配置和 OTA 固件升级。</p>
+          <span class="open">打开控制台<svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></span>
+        </div>
+      </a>
+      <a href="/projector/" style="--hue:#2462b3;--paper:#dfedff">
+        <svg class="art" viewBox="0 0 360 196" aria-hidden="true">
+          <defs><linearGradient id="beam" x2="1" y2=".2"><stop stop-color="#51bdf5"/><stop offset="1" stop-color="#9bdfff" stop-opacity=".25"/></linearGradient></defs>
+          <rect x="141" y="27" width="151" height="105" rx="9" fill="#99bcf2"/>
+          <rect x="135" y="22" width="151" height="105" rx="9" fill="#f9fcff" stroke="#accbf7"/>
+          <path d="M148 109l37-39 21 19 22-27 45 47z" fill="#a9c8fa"/><circle cx="251" cy="47" r="11" fill="#f8bd74"/>
+          <path d="M106 139l41-103h126v74l-167 37z" fill="url(#beam)"/>
+          <ellipse cx="101" cy="162" rx="50" ry="6" fill="#92ade6" opacity=".35"/>
+          <path d="M63 126l48-23 34 18-48 27z" fill="#6d98ec"/>
+          <path d="M63 126l34 18v17l-34-18z" fill="#4361a1"/><path d="M97 144l48-23v17l-48 23z" fill="#283e71"/>
+          <ellipse cx="128" cy="138" rx="7" ry="9" fill="#65dfff"/><circle cx="129" cy="136" r="4" fill="white"/>
+        </svg>
+        <div class="copy"><h2>投影管理</h2><p>使用 ProjectorPlatform 原有账号登录，管理投影业务。</p>
+          <span class="open">进入投影平台<svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg><small>生产环境</small></span>
+        </div>
+      </a>
+    </nav>
+  </main>
+  <script>
+    const service = document.getElementById("service");
+    async function checkService() {
+      try {
+        const result = await fetch("/healthz", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+        if (!result.ok || !(await result.json()).ok) throw Error();
+        service.dataset.live = "yes";
+        service.textContent = "6035 测试服务在线";
+      } catch {
+        service.dataset.live = "no";
+        service.textContent = "6035 测试服务未响应";
+      }
+    }
+    checkService();
+    setInterval(() => { if (!document.hidden) checkService(); }, 30000);
+  </script>
+</body>
+</html>

@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -252,6 +253,11 @@ func (s *Store) LogHeartbeat(m *DevMsg) {
 }
 
 func (s *Store) LogCmd(deviceID string, userID int64, cmd, arg string, ok bool, out string) {
+	// Also covers the generic command console and legacy simulator Wi-Fi replies.
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(cmd)), "wifi") {
+		arg = "[redacted]"
+		out = "[Wi-Fi command response omitted]"
+	}
 	s.db.Exec(`INSERT INTO cmd_log(device_id,user_id,cmd,arg,ok,out,ts) VALUES(?,?,?,?,?,?,?)`,
 		deviceID, userID, cmd, arg, map[bool]int{true: 1, false: 0}[ok], out, time.Now().Unix())
 }

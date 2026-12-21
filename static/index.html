@@ -56,6 +56,40 @@ button.primary.clicked{background:#c73250}
 button:disabled{opacity:.4;cursor:not-allowed}
 #ctlFeedback{white-space:pre-wrap;overflow-wrap:anywhere;min-height:44px;border:1px solid #344568;padding:9px;margin-top:9px;font-size:12px}
 [data-k]{font-size:12px;padding:5px 9px}
+#realOTAPanel{background:transparent;border:0;padding:0}
+.ota-heading{display:flex;align-items:center;gap:12px;margin:4px 0 16px}
+.ota-heading h2{color:#e94560;font-size:20px;letter-spacing:.3px}
+.ota-port{font-size:11px;color:#9aaccb;border:1px solid #2a3555;border-radius:20px;padding:3px 9px}
+.ota-layout{display:grid;grid-template-columns:minmax(280px,.8fr) minmax(0,1.35fr);gap:14px;align-items:start}
+.ota-content{display:grid;gap:14px;min-width:0}
+.ota-card{background:#141b2e;border:1px solid #27324e;border-radius:9px;padding:18px;min-width:0}
+.ota-card h3{font-size:14px;color:#a7bad9;margin:0 0 14px;font-weight:600}
+.ota-card-heading{justify-content:space-between;margin-bottom:12px}.ota-card-heading h3{margin:0}
+.ota-card label{color:#9dafce}.ota-scroll{overflow-x:auto}
+.ota-target-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.ota-target-row select{flex:1;min-width:180px;max-width:100%}.ota-target-row input{width:150px}
+.ota-package-info{color:#91a4c6;margin:10px 0;line-height:1.8;overflow-wrap:anywhere}
+.ota-upload,.ota-edit{background:#11192a;border:1px solid #28334e;border-radius:7px;padding:12px;margin-top:14px}
+.ota-upload summary{cursor:pointer;color:#9bb2d4;font-size:13px}
+.ota-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ota-form-grid label{display:flex;flex-direction:column;gap:7px;min-width:0}
+.ota-form-grid input,.ota-form-grid select,.ota-form-grid textarea{width:100%;min-width:0}
+.ota-form-grid textarea{background:#0f1830;color:#dde;border:1px solid #2a3555;border-radius:5px;padding:8px;font:inherit;font-size:12px;resize:vertical}
+.ota-full{grid-column:1/-1}.ota-checksum{font-size:11px;letter-spacing:.1px}
+.ota-legacy{display:flex;align-items:center;gap:6px;font-size:11px}
+.ota-upload-status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.8;margin-top:10px}
+.ota-release-table{min-width:740px}.ota-release-table td{padding:13px 8px;vertical-align:top;line-height:1.7;font-size:12px}
+.ota-release-table th,.ota-device-table th{font-size:11px;color:#98accf;text-transform:none;white-space:nowrap;padding:10px 8px}
+.ota-release-table .ota-version{font-size:15px;color:#e1e8f7;font-weight:600}.ota-release-notes{min-width:180px;max-width:360px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ota-badge{display:inline-block;color:#80cfa8;background:#18362d;border:1px solid #28503f;font-size:10px;padding:1px 6px;border-radius:4px;margin-top:5px;white-space:nowrap}
+.ota-md5{font-size:11px;cursor:help;white-space:nowrap;color:#bbcce6}
+#otaEditFileInfo{overflow-wrap:anywhere;white-space:pre-wrap}
+.ota-release-actions{white-space:nowrap}.ota-release-actions button{font-size:11px;padding:4px 7px;margin-right:4px}
+.ota-release-actions .delete{background:transparent;color:#ed8497;border-color:#65394a}
+.ota-device-table{min-width:400px}.ota-device-table td{padding:11px 7px;white-space:nowrap;font-size:12px}.ota-device-table tr:has(input:checked){background:#1b2842}
+.ota-empty{padding:24px!important;text-align:center;color:#7f93b5}
+@media(max-width:1400px){.ota-layout{grid-template-columns:minmax(0,1fr)}.ota-device-card .ota-scroll{max-height:300px;overflow-y:auto}}
+@media(max-width:650px){.ota-card{padding:12px}.ota-form-grid{grid-template-columns:minmax(0,1fr)}.ota-target-row select{width:100%}.ota-heading h2{font-size:18px}}
+
 </style></head><body>
 <div class="row"><h1 style="margin-right:auto">GENLYN Cloud Console</h1>
   <button id="btnLang" style="font-size:11px;padding:4px 10px">中文</button></div>
@@ -88,6 +122,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
 <div class="panel" id="myDevicesPanel">
   <label>My devices <button id="btnRef" style="float:right;font-size:11px;padding:2px 8px">refresh</button></label>
+  <div id="devicesStatus" class="msg" role="status" aria-live="polite"></div>
   <div class="device-table-scroll"><table><thead><tr><th><input type="checkbox" id="chkAllDevs" checked title="group-control selection"></th><th></th><th>device</th><th></th><th>playing</th><th>rssi</th><th>temp</th><th>fw / hardware / link</th></tr></thead>
   <tbody id="devs"></tbody></table></div>
 </div>
@@ -151,11 +186,22 @@ button:disabled{opacity:.4;cursor:not-allowed}
     <button data-k="wifi_status">wifi_status</button><button data-k="ble_status">ble_status</button>
     <button data-k="ota_status">ota_status</button><button data-k="ota_check">ota_check</button>
     <button data-k="bind_code" class="primary">Request bind code</button></div></div>
-  <div class="grp"><label>📶 WiFi provisioning <span class="mini">— ordered AP list, device tries each in sequence</span></label>
-    <div id="wifiRows"></div>
+  <div class="grp"><label id="wifiProvisionLabel">📶 WiFi provisioning <span class="mini">— ordered AP list, device tries each in sequence</span></label>
+    <div id="wifiProfiles" hidden>
+      <div class="row"><span id="wifiProfilesStatus" role="status"></span><button id="wifiProfilesRefresh">刷新</button></div>
+      <div id="wifiProfilesList" style="margin:8px 0"></div>
+      <div id="wifiProfilesEditor">
+        <div class="row"><input id="wifiProfileSSID" placeholder="SSID（最多32字节）" maxlength="32" aria-label="Wi-Fi SSID">
+        <input id="wifiProfilePassword" type="password" placeholder="新网络需密码；更新时留空保持原密码" autocomplete="new-password" aria-label="Wi-Fi password"></div>
+        <div class="row"><label><input id="wifiProfileOpen" type="checkbox">开放网络（无密码）</label>
+        <button id="wifiProfileSave" class="primary">保存网络</button></div>
+        <div class="mini">最多保存5组，满额需先删除；保存不切换当前连接。临时网络请在腾出空位后输入密码保存。</div>
+      </div>
+    </div>
+    <div id="wifiLegacy"><div id="wifiRows"></div>
     <div class="row" style="margin-top:6px"><button id="btnWifiAdd" style="font-size:11px;padding:2px 8px">+ AP</button>
       <button id="btnWifiSend" class="primary" style="font-size:12px;padding:4px 10px">Apply → target group</button>
-      <span class="mini" id="wifiStat"></span></div></div>
+      <span class="mini" id="wifiStat"></span></div></div></div>
   <div class="grp"><label>📼 Device videos <span class="mini">— files synced from the device itself (videos cmd)</span></label>
     <div class="row"><button id="btnDevVids" class="primary" style="font-size:12px;padding:4px 10px">Sync from device</button>
       <input id="devVidSearch" placeholder="search files…" size="12" style="font-size:12px;padding:3px 6px">
@@ -219,21 +265,61 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
 <div class="panel" id="realOTAPanel">
   <span class="drag" draggable="true" title="drag to move">⠿</span>
-  <label>Firmware OTA · 固件升级</label>
-  <div class="mini">在“我的设备”勾选要升级的设备。上传只保存固件，确认下发后才执行升级。模拟设备会标注“模拟”，不刷写真实硬件。</div>
-  <div id="otaTaskTarget" class="mini" style="margin:10px 0;overflow-wrap:anywhere"></div>
-  <details><summary>上传真实设备应用 .bin</summary>
-    <div class="row" style="margin-top:9px"><input type="file" id="otaBin" accept=".bin" style="max-width:260px"><select id="otaHardware"><option value="1.0.0">HW1.0.0 · 旧设备</option><option value="2.0.0">HW2.0.0 · ToF/电机</option></select></div>
-    <div class="row" style="margin-top:8px"><input id="otaNotes" placeholder="升级说明（可选）" style="flex:1"><button id="otaUpload">上传应用 .bin</button></div>
-    <label style="display:block;margin-top:8px"><input type="checkbox" id="otaManualHardware">旧固件缺少硬件清单时，我已核实上述硬件型号</label>
-    <pre id="otaUploadStatus" role="status" style="white-space:pre-wrap;font-size:12px"></pre>
-  </details>
-  <div class="row" style="margin:10px 0"><select id="otaRelease" style="max-width:100%"></select><button id="otaAssign" class="primary">升级选中设备</button></div>
-  <div id="otaFeedback" role="status" aria-live="polite" class="mini" style="white-space:pre-wrap"></div>
-  <div style="overflow-x:auto"><table><thead><tr><th>设备 ID</th><th>类型 / 在线</th><th>当前版本</th><th>目标 / 兼容性</th><th>最新升级记录</th><th>进度</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="otaDevices"></tbody></table></div>
-  <details id="otaHistoryPanel" hidden><summary id="otaHistoryTitle">设备升级历史</summary><div id="otaHistory" style="overflow-x:auto"></div></details>
-  <div class="row" style="margin-top:14px"><label>升级批次</label><select id="otaBatchSelect" style="max-width:100%"></select></div>
-  <div id="otaTaskStatus" role="status" aria-live="polite" style="margin-top:8px;overflow-x:auto"></div>
+  <div class="ota-heading"><h2>设备升级</h2><span class="ota-port">固件 OTA</span></div>
+  <div class="ota-layout">
+    <section class="ota-card ota-device-card">
+      <div class="row ota-card-heading"><h3>设备列表</h3><button id="otaRefresh">刷新设备和固件</button></div>
+      <input id="otaDeviceSearch" placeholder="搜索设备 ID" aria-label="搜索 OTA 设备" style="width:100%">
+      <div id="otaTaskTarget" class="mini" style="margin:12px 0;overflow-wrap:anywhere"></div>
+      <div class="ota-scroll"><table class="ota-device-table"><thead><tr><th><input type="checkbox" id="otaSelectAll" aria-label="全选当前 OTA 设备列表"></th><th>设备</th><th>状态</th><th>当前版本 / 硬件</th></tr></thead><tbody id="otaDeviceList"></tbody></table></div>
+    </section>
+    <div class="ota-content">
+      <section class="ota-card">
+        <h3>给选中的设备升级</h3>
+        <div class="ota-target-row"><label for="otaRelease">升级到</label><input id="otaVersionSearch" placeholder="搜索版本号" aria-label="筛选目标版本"><select id="otaRelease"></select></div>
+        <div id="otaPackageInfo" class="mini ota-package-info"></div>
+        <details id="otaUploadPanel" class="ota-upload"><summary id="otaUploadTitle">上传应用 .bin</summary>
+          <div class="ota-form-grid" style="margin-top:14px">
+            <label>固件文件<input type="file" id="otaBin" accept=".bin"></label>
+            <label>硬件型号<select id="otaHardware"><option value="1.0.0">HW1.0.0 · 旧设备</option><option value="2.0.0">HW2.0.0 · ToF/电机</option></select></label>
+            <label>软件版本<input id="otaVersion" placeholder="例如 1.3.5" aria-label="上传软件版本"></label>
+            <label>本地文件 MD5<input id="otaLocalMD5" readonly placeholder="选择 BIN 后自动计算" aria-label="本地文件 MD5" class="ota-checksum"></label>
+            <label class="ota-full">更新说明<textarea id="otaNotes" placeholder="填写本次更新内容" rows="3"></textarea></label>
+          </div>
+          <div id="otaFileInfo" class="mini" role="status" style="margin:10px 0"></div>
+          <label class="ota-legacy"><input type="checkbox" id="otaManualHardware">旧固件无硬件清单，已人工核实硬件型号</label>
+          <div class="row" style="margin-top:12px"><button id="otaUpload" class="primary">上传固件</button><button id="otaReplaceCancel" hidden>取消替换</button></div>
+          <pre id="otaUploadStatus" role="status" class="ota-upload-status"></pre>
+        </details>
+        <div class="row" style="margin-top:16px"><button id="otaAssign" class="primary">安排升级</button></div>
+        <div id="otaFeedback" role="status" aria-live="polite" class="mini" style="white-space:pre-wrap;margin-top:10px"></div>
+      </section>
+      <section class="ota-card">
+        <div class="ota-card-heading"><h3>固件库</h3></div>
+        <div id="otaLibraryStatus" role="status" class="mini"></div>
+        <div class="ota-scroll"><table class="ota-release-table"><thead><tr><th>版本号</th><th>渠道</th><th>MD5</th><th>更新说明</th><th>发布时间</th><th>固件</th><th>操作</th></tr></thead><tbody id="otaLibrary"></tbody></table></div>
+        <div id="otaEditPanel" class="ota-edit" hidden>
+          <h3>编辑固件</h3>
+          <div class="ota-form-grid">
+            <label>文件名<input id="otaEditFilename" aria-label="文件名"></label>
+            <label>替换固件（可选）<input type="file" id="otaEditBin" accept=".bin"></label>
+            <label>软件版本<input id="otaEditVersion" readonly></label>
+            <label>硬件型号<select id="otaEditHardware" disabled><option value="1.0.0">HW1.0.0 · 旧设备</option><option value="2.0.0">HW2.0.0 · ToF/电机</option></select></label>
+            <label class="ota-full">更新说明<textarea id="otaEditNotes" aria-label="升级说明" rows="3"></textarea></label>
+          </div>
+          <div id="otaEditFileInfo" class="mini" role="status" style="margin-top:10px"></div>
+          <div class="row" style="margin-top:12px"><button id="otaEditSave" class="primary">保存</button><button id="otaEditCancel">取消</button></div>
+        </div>
+      </section>
+      <section class="ota-card">
+        <h3>升级记录</h3>
+        <div class="ota-scroll" style="margin-top:12px"><table><thead><tr><th>设备 ID</th><th>类型 / 在线</th><th>当前版本</th><th>目标 / 兼容性</th><th>最新升级记录</th><th>进度</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="otaDevices"></tbody></table></div>
+        <details id="otaHistoryPanel" hidden><summary id="otaHistoryTitle">设备升级历史</summary><div id="otaHistory" class="ota-scroll"></div></details>
+        <div class="row" style="margin-top:14px"><label>查看哪次升级</label><select id="otaBatchSelect" style="max-width:100%"></select></div>
+        <div id="otaTaskStatus" role="status" aria-live="polite" style="margin-top:8px;overflow-x:auto"></div>
+      </section>
+    </div>
+  </div>
 </div>
 </div>
 </div>
@@ -246,9 +332,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,a');
 const $=id=>document.getElementById(id);
 let token=localStorage.getItem('eviyos_tok')||'', user=localStorage.getItem('eviyos_user')||'';
 const features134=document.body.dataset.features134!=='disabled';
-const deviceMetadata=new Map();let commandBusy=false;let binaryReleases=[],lastOTATarget='',otaUploading=false;
-function api(path,method,body){return fetch(path,{method,headers:{'Content-Type':'application/json',
-  ...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined}).then(r=>r.json());}
+const deviceMetadata=new Map();let commandBusy=false;let binaryReleases=[],lastOTATarget='',otaUploading=false,otaReplaceID='',otaEditID='';
+function api(path,method,body){
+  const requestedToken=token;
+  return fetch(path,{method,headers:{'Content-Type':'application/json',
+    ...(requestedToken?{Authorization:'Bearer '+requestedToken}:{})},body:body?JSON.stringify(body):undefined}).then(async r=>{
+      const d=await r.json();
+      if(r.status===401&&requestedToken&&token===requestedToken&&!path.startsWith('/api/eviyos/auth/')){
+        clearSession(L('Your session expired. Sign in again to view your bound devices.','登录已失效，请重新登录以查看原来绑定的设备。'));
+      }
+      return d;
+    });
+}
 // retry wrapper for flaky links: devices that flap offline (backgrounded sim
 // tabs, bad wifi) fail a request for seconds at a time — retry those.
 async function apiRetry(path,method,body,tries=5,wait=5000){
@@ -268,7 +363,7 @@ function setAuthState(){
   $('authDone').style.display=logged?'flex':'none';
   if(logged)$('who').textContent=user;
 }
-function saveAuth(t,u){token=t;user=u;localStorage.setItem('eviyos_tok',t);localStorage.setItem('eviyos_user',u);setAuthState();resetOTAView();refreshOTAOverview();syncSessionID=localStorage.getItem('eviyos_sync_'+user)||'';$('syncFeedback').textContent='';}
+function saveAuth(t,u){if(t!==token)window.liveBoard?.reset();token=t;user=u;msg('authMsg','',true);msg('devicesStatus','',true);localStorage.setItem('eviyos_tok',t);localStorage.setItem('eviyos_user',u);setAuthState();resetOTAView();refreshOTAOverview();syncSessionID=localStorage.getItem('eviyos_sync_'+user)||'';$('syncFeedback').textContent='';}
 function doAuth(path){
   msg('authMsg','',1);
   api(path,'POST',{username:$('u').value,password:$('p').value}).then(d=>{
@@ -277,8 +372,18 @@ function doAuth(path){
 $('btnReg').onclick=()=>doAuth('/api/eviyos/auth/register');
 $('btnLogin').onclick=()=>doAuth('/api/eviyos/auth/login');
 $('p').onkeydown=e=>{if(e.key==='Enter')$('btnLogin').click();};
-$('btnLogout').onclick=()=>{token='';user='';localStorage.removeItem('eviyos_tok');
-  localStorage.removeItem('eviyos_user');setAuthState();resetOTAView();$('devs').innerHTML='';};
+function clearSession(reason=''){
+  window.liveBoard?.reset();
+  const previousUser=user;token='';user='';localStorage.removeItem('eviyos_tok');localStorage.removeItem('eviyos_user');
+  binaryReleases=[];cancelOTAReplace();otaEditID='';$('otaEditPanel').hidden=true;renderOTALibrary();setAuthState();resetOTAView();deviceMetadata.clear();grpChecked.clear();grpSeen.clear();
+  $('devs').replaceChildren();$('alldevs').replaceChildren();
+  ['cmdDev','drawDev','ctlDev','mediaDev'].forEach(id=>$(id).replaceChildren());
+  ++wifiSeq;wifiInit=false;wifiProfileDevice='';wifiProfileSaved=[];$('wifiProfiles').hidden=true;$('wifiProfilesList').replaceChildren();
+  $('wifiProfileSSID').value='';$('wifiProfilePassword').value='';$('wifiProfilesStatus').textContent='';
+  $('u').value=previousUser;$('p').value='';
+  msg('authMsg',reason,false);msg('devicesStatus',reason,false);targetCapabilities();grpStat();
+}
+$('btnLogout').onclick=()=>clearSession();
 setAuthState();
 
 // ---- manual device binding ----
@@ -366,7 +471,11 @@ $('ctlDev').addEventListener('change',()=>{localStorage.setItem('eviyos_target_'
   grpChecked.add($('ctlDev').value);refresh();targetCapabilities();syncDevVids($('ctlDev').value);wifiLoad();});
 $('mediaDev').addEventListener('change',()=>syncDevVids($('mediaDev').value));
 $('cmdDev').addEventListener('change',()=>syncDevVids($('cmdDev').value));
-function refresh(){if(!token)return;api('/api/eviyos/devices','GET').then(d=>{
+function refresh(){if(!token)return;const requestedToken=token;api('/api/eviyos/devices','GET').then(d=>{
+  if(token!==requestedToken)return;
+  if(!d.ok){msg('devicesStatus',d.error||L('Could not load devices; existing list retained.','读取设备失败，保留原列表。'),false);return;}
+  if(!Array.isArray(d.devices)){msg('devicesStatus',L('Invalid device response; existing list retained.','设备接口响应异常，保留原列表。'),false);return;}
+  msg('devicesStatus','',true);
   const devList=(d.devices||[]).sort((a,b)=>(b.online?1:0)-(a.online?1:0)||a.device_id.localeCompare(b.device_id));const tb=$('devs');tb.innerHTML='';
   const sel=$('cmdDev'),sel2=$('drawDev'),sel3=$('ctlDev'),sel4=$('mediaDev');
   const saved=localStorage.getItem('eviyos_target_'+user)||'';const preferred=(devList.find(v=>v.online&&!v.simulated)||devList.find(v=>v.online)||devList[0])?.device_id||'';const choose=s=>devList.some(v=>v.device_id===s.value)?s.value:devList.some(v=>v.device_id===saved)?saved:preferred;const keep=choose(sel),keep2=choose(sel2),keep3=choose(sel3),keep4=choose(sel4);
@@ -387,6 +496,7 @@ function refresh(){if(!token)return;api('/api/eviyos/devices','GET').then(d=>{
     tb.appendChild(tr);
     [sel,sel2,sel3,sel4].forEach(s=>{const o=document.createElement('option');o.value=o.textContent=v.device_id;s.appendChild(o);});
   });
+  window.liveBoard?.devices(devList);
   if(keep)sel.value=keep;if(keep2)sel2.value=keep2;if(keep3)sel3.value=keep3;if(keep4)sel4.value=keep4;targetCapabilities();
   tb.querySelectorAll('.gc').forEach(c=>c.onchange=()=>{
     c.checked?grpChecked.add(c.dataset.id):grpChecked.delete(c.dataset.id);grpStat();
@@ -410,7 +520,7 @@ function refresh(){if(!token)return;api('/api/eviyos/devices','GET').then(d=>{
       a.href=URL.createObjectURL(blob);a.download=b.dataset.id+'.log';a.click();
       URL.revokeObjectURL(a.href);term(`downloaded ${b.dataset.id}.log`);
     }catch(e){term('log download failed: '+e.message);}});
-});}
+}).catch(e=>{if(token===requestedToken)msg('devicesStatus',L('Network error; existing list retained: ','网络异常，保留原设备列表：')+e.message,false);});}
 $('btnRef').onclick=refresh;
 
 // click a device name → all right-side control targets jump to it
@@ -422,7 +532,8 @@ function setTarget(id){if(![...$('ctlDev').options].some(o=>o.value===id)){
   targetCapabilities();term(`target → ${id}`);syncDevVids(id);wifiLoad();}
 
 // ---- all registered devices (never lose a sample device) ----
-function refreshAll(){if(!token)return;api('/api/eviyos/all-devices','GET').then(d=>{
+function refreshAll(){if(!token)return;const requestedToken=token;api('/api/eviyos/all-devices','GET').then(d=>{
+  if(token!==requestedToken||!d.ok||!Array.isArray(d.devices))return;
   const tb=$('alldevs');tb.innerHTML='';
   (d.devices||[]).sort((a,b)=>(b.online?1:0)-(a.online?1:0)||a.device_id.localeCompare(b.device_id)).forEach(v=>{
     const tr=document.createElement('tr');
@@ -433,7 +544,7 @@ function refreshAll(){if(!token)return;api('/api/eviyos/all-devices','GET').then
       <td class="mini">${deviceInfo(v)}</td>`;
     tr.querySelector('.dvlink').onclick=e=>{e.preventDefault();setTarget(v.device_id);};
     tb.appendChild(tr);});
-  tb.querySelectorAll('.adb').forEach(b=>b.onclick=()=>bindCode(b.dataset.id));});}
+  tb.querySelectorAll('.adb').forEach(b=>b.onclick=()=>bindCode(b.dataset.id));}).catch(()=>{});}
 setInterval(refreshAll,3000);refreshAll();
 
 setInterval(refresh,1000);refresh();
@@ -514,25 +625,30 @@ let otaOverview={devices:[],batches:[],simulation_versions:[]},otaOverviewBusy=f
 let otaBatchID=localStorage.getItem('eviyos_ota_batch_'+user)||'',otaHistoryDevice='';
 function resetOTAView(){otaOverview={devices:[],batches:[],simulation_versions:[]};otaBatchID=localStorage.getItem('eviyos_ota_batch_'+user)||'';otaHistoryDevice='';otaUserPickedPackage=false;grpChecked.clear();grpSeen.clear();$('otaHistoryPanel').hidden=true;$('otaHistory').replaceChildren();$('otaFeedback').textContent='';refreshOTASelection();}
 function otaIDs(){const bound=new Set(otaOverview.devices.map(d=>d.device_id));return [...grpChecked].filter(id=>bound.has(id)).sort();}
-function otaChoice(){const value=$('otaRelease').value;return value.startsWith('sim:')?{kind:'simulation',version:value.slice(4)}:{kind:'native',release_id:value.replace(/^bin:/,'')};}
-function otaTime(t){return t?new Date(t*1000).toLocaleString():'—';}
+function otaChoice(){const value=$('otaRelease').value;return value.startsWith('sim:')?{kind:'simulation',version:value.slice(4)}:{kind:'native',version:value.replace(/^bin:/,'')};}
+function otaTime(t){if(!t)return '—';const d=new Date(t*1000),pad=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
 function otaProgress(t){return t&&t.progress!=null?`${t.progress}%`:'—';}
 function otaCompat(id){const choice=otaChoice(),row=otaOverview.devices.find(d=>d.device_id===id),meta=deviceMetadata.get(id);if(!row)return '信息读取中';
  if(choice.kind==='simulation'){if(row.kind!=='simulation')return '模拟升级包不适用';return row.current_version===choice.version?'同版本，拒绝升级':'提交前检查版本';}
- const f=binaryReleases.find(f=>f.id===choice.release_id);if(!f)return '请选择升级包';if(row.kind==='simulation')return '真实固件不适用于模拟设备';if(meta?.hardware_version!==f.hardware_version||meta?.hardware_profile!==f.hardware_profile)return '硬件型号不兼容';if(row.current_version===f.version)return '同版本，拒绝升级';return '硬件匹配，提交前检查版本';}
+ if(!choice.version)return '请选择升级版本';if(row.kind==='simulation')return '真实固件不适用于模拟设备';
+ const matches=binaryReleases.filter(f=>f.version===choice.version&&f.hardware_version===meta?.hardware_version&&f.hardware_profile===meta?.hardware_profile);
+ if(matches.length!==1)return matches.length?'同版本固件重复':'硬件型号不兼容';
+ const f=matches[0];if(row.current_version===f.version)return '同版本，拒绝升级';return '硬件匹配，提交前检查版本';}
 function refreshOTASelection(){
  const ids=otaIDs(),keep=$('otaRelease').value,simOnly=ids.length&&ids.every(id=>otaOverview.devices.find(d=>d.device_id===id)?.kind==='simulation');
- const options=[...binaryReleases.map(f=>({value:'bin:'+f.id,text:`${f.version} · HW${f.hardware_version} · 真实固件 · ${f.size} 字节`})),...(otaOverview.simulation_versions||[]).map(v=>({value:'sim:'+v,text:v+' · 模拟设备升级'}))];
+ const search=$('otaVersionSearch').value.trim();
+ const options=[...new Set(binaryReleases.map(f=>f.version))].filter(v=>!search||v.includes(search)).map(v=>({value:'bin:'+v,text:v+' · 自动匹配硬件'}));
+ options.push(...(otaOverview.simulation_versions||[]).filter(v=>!search||v.includes(search)).map(v=>({value:'sim:'+v,text:v+' · 模拟设备升级'})));
  $('otaRelease').replaceChildren();for(const f of options){const o=document.createElement('option');o.value=f.value;o.textContent=f.text;$('otaRelease').appendChild(o);}
  if(simOnly&&!otaUserPickedPackage&&otaOverview.simulation_versions.length)$('otaRelease').value='sim:'+otaOverview.simulation_versions[0];else if(options.some(o=>o.value===keep))$('otaRelease').value=keep;
  $('otaAssign').disabled=!token||!ids.length||!options.length||otaPreviewBusy;
- $('otaAssign').textContent=ids.length>1?`批量升级（${ids.length} 台）`:'升级选中设备';
+ $('otaAssign').textContent=ids.length>1?`安排升级（${ids.length} 台）`:'安排升级';
  $('otaUpload').disabled=!token||otaUploading;
- $('otaTaskTarget').textContent=ids.length?`已选 ${ids.length} 台（来自“我的设备”）：\n${ids.join(' · ')}`:'请先在“我的设备”勾选要升级的设备';
- renderOTADevices();renderOTABatches();
+ $('otaTaskTarget').textContent=`共 ${otaOverview.devices.length} 台设备 · 已选 ${ids.length} 台`;
+ renderOTADeviceList();renderOTAPackage();renderOTADevices();renderOTABatches();
 }
 function renderOTADevices(){const ids=otaIDs();$('otaDevices').replaceChildren();if(!ids.length){$('otaDevices').innerHTML='<tr><td colspan="8">尚未选择设备</td></tr>';return;}
- const choice=otaChoice(),f=binaryReleases.find(f=>f.id===choice.release_id),target=choice.kind==='simulation'?choice.version:f?.version;
+ const target=otaChoice().version;
  for(const id of ids){const d=otaOverview.devices.find(d=>d.device_id===id),m=deviceMetadata.get(id),t=d.latest_task;const tr=document.createElement('tr');tr.innerHTML=`<td>${escapeHTML(id)}</td><td>${d.kind==='simulation'?'模拟':'真实'} · ${m?.online?'在线':'离线'}</td><td>${escapeHTML(d.current_version||'—')}</td><td>${escapeHTML(target||'—')}<br><span class="mini">${escapeHTML(otaCompat(id))}</span></td><td>${t?`${escapeHTML(t.from_version)} → ${escapeHTML(t.target_version)}<br>${otaName(t.status)}${t.sample?' · 示例历史':''}${t.error?'<br>'+escapeHTML(t.error):''}`:'暂无升级记录'}</td><td>${otaProgress(t)}</td><td>${otaTime(t?.updated_at)}</td><td><button class="otaHistoryButton">升级记录</button>${t?.status==='pending'&&d.kind==='native'?'<button class="otaCancelButton">取消待下发</button>':''}</td>`;
  tr.querySelector('.otaHistoryButton').onclick=()=>showOTAHistory(id);const cancel=tr.querySelector('.otaCancelButton');if(cancel)cancel.onclick=async()=>{const r=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-cancel`,'POST',{task_id:t.id});if(!r.ok)$('otaFeedback').textContent=r.error;await refreshOTAOverview();};$('otaDevices').appendChild(tr);}
 }
@@ -546,15 +662,66 @@ function renderOTABatches(){const select=$('otaBatchSelect'),batches=otaOverview
 async function showOTAHistory(id){otaHistoryDevice=id;$('otaHistoryPanel').hidden=false;$('otaHistoryPanel').open=true;$('otaHistoryTitle').textContent=id+' · 升级历史';try{const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/ota-tasks`,'GET');if(otaHistoryDevice!==id)return;if(!d.ok)throw Error(d.error);const tasks=(d.tasks||[]).sort((a,b)=>b.updated_at-a.updated_at);$('otaHistory').innerHTML=tasks.length?otaTaskTable(tasks):'暂无升级记录';}catch(e){$('otaHistory').textContent=e.message;}}
 async function refreshOTAOverview(){if(!token||otaOverviewBusy)return;otaOverviewBusy=true;const authToken=token;try{const d=await api('/api/eviyos/ota/overview','GET');if(token!==authToken)return;if(!d.ok)throw Error(d.error);otaOverview=d;refreshOTASelection();if(otaHistoryDevice&&$('otaHistoryPanel').open)await showOTAHistory(otaHistoryDevice);}catch(e){$('otaFeedback').textContent='升级记录读取失败：'+e.message;}finally{otaOverviewBusy=false;}}
 async function refreshOTATasks(){await refreshOTAOverview();}
-async function loadBinaryReleases(){if(!token)return;try{const d=await api('/api/eviyos/ota/firmwares','GET');if(d.ok){binaryReleases=d.firmwares||[];refreshOTASelection();}}catch(e){$('otaUploadStatus').textContent='固件列表读取失败：'+e.message;}}
-$('otaRelease').onchange=()=>{otaUserPickedPackage=true;renderOTADevices();};
+async function loadBinaryReleases(){if(!token)return;const requestedToken=token;try{const d=await api('/api/eviyos/ota/firmwares','GET');if(token!==requestedToken)return;if(!d.ok)throw Error(d.error||'读取失败');if(d.ok){binaryReleases=d.firmwares||[];renderOTALibrary();refreshOTASelection();}}catch(e){$('otaUploadStatus').textContent='固件列表读取失败：'+e.message;}}
+$('otaRelease').onchange=()=>{otaUserPickedPackage=true;renderOTAPackage();renderOTADevices();};
 $('otaBatchSelect').onchange=()=>{otaBatchID=$('otaBatchSelect').value;renderOTABatches();};
-$('otaUpload').onclick=async()=>{const file=$('otaBin').files[0];if(!file)return $('otaUploadStatus').textContent='请选择应用 .bin 文件';const form=new FormData();form.append('file',file);form.append('hardware_version',$('otaHardware').value);form.append('notes',$('otaNotes').value);form.append('confirm_hardware',String($('otaManualHardware').checked));otaUploading=true;refreshOTASelection();$('otaUploadStatus').textContent='正在上传并验证镜像…';try{const r=await fetch('/api/eviyos/ota/firmwares',{method:'POST',headers:{Authorization:'Bearer '+token},body:form}),d=await r.json();if(!d.ok)throw Error(d.error);const f=d.firmware;$('otaUploadStatus').textContent=`上传成功，尚未下发\n${f.version} · HW${f.hardware_version} · ${f.size} 字节\nMD5 ${f.md5}\nSHA256 ${f.sha256}`;await loadBinaryReleases();otaUserPickedPackage=true;$('otaRelease').value='bin:'+f.id;renderOTADevices();}catch(e){$('otaUploadStatus').textContent='上传失败：'+e.message;}finally{otaUploading=false;refreshOTASelection();}};
+// MD5 is used to compare files with desktop checksum tools; SHA256 remains the
+// firmware integrity check. Work directly on bytes, including binary zeroes.
+function firmwareMD5(input){
+ const bytes=input instanceof Uint8Array?input:new Uint8Array(input),length=bytes.length,padded=new Uint8Array(Math.ceil((length+9)/64)*64);padded.set(bytes);padded[length]=0x80;
+ const view=new DataView(padded.buffer);view.setUint32(padded.length-8,(length*8)>>>0,true);view.setUint32(padded.length-4,Math.floor(length/0x20000000),true);
+ const shifts=[7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21],constants=Array.from({length:64},(_,i)=>(Math.floor(Math.abs(Math.sin(i+1))*0x100000000))|0);
+ let a0=0x67452301,b0=0xefcdab89|0,c0=0x98badcfe|0,d0=0x10325476;
+ for(let offset=0;offset<padded.length;offset+=64){let a=a0,b=b0,c=c0,d=d0;for(let i=0;i<64;i++){let f,g;if(i<16){f=(b&c)|(~b&d);g=i;}else if(i<32){f=(d&b)|(~d&c);g=(5*i+1)%16;}else if(i<48){f=b^c^d;g=(3*i+5)%16;}else{f=c^(b|~d);g=(7*i)%16;}const x=(a+f+constants[i]+view.getInt32(offset+4*g,true))|0,s=shifts[(i>>4)*4+i%4];a=d;d=c;c=b;b=(b+((x<<s)|(x>>>(32-s))))|0;}a0=(a0+a)|0;b0=(b0+b)|0;c0=(c0+c)|0;d0=(d0+d)|0;}
+ return [a0,b0,c0,d0].map(x=>[0,8,16,24].map(s=>((x>>>s)&255).toString(16).padStart(2,'0')).join('')).join('');
+}
+async function inspectFirmware(file){
+ if(file.size>0x780000)throw Error('BIN 超过 OTA 分区容量（7.5 MiB）');
+ const bytes=new Uint8Array(await file.arrayBuffer()),info={md5:firmwareMD5(bytes),size:bytes.length,version:'',hardware_version:'',warning:''};
+ if(bytes.length>=80&&bytes[0]===0xe9)info.version=new TextDecoder().decode(bytes.slice(48,80)).split('\0')[0];
+ const marker=new TextEncoder().encode('EVIYOS-MANIFEST:');let start=-1;
+ for(let i=bytes.indexOf(marker[0]);i>=0;i=bytes.indexOf(marker[0],i+1)){if(marker.every((v,j)=>bytes[i+j]===v)){start=i+marker.length;break;}}
+ if(start>=0){const end=bytes.indexOf(0,start);try{if(end<start||end-start>512)throw Error('invalid');const m=JSON.parse(new TextDecoder().decode(bytes.slice(start,end)));if(m.version!==info.version)info.warning=`BIN 内部版本不一致：应用 ${info.version}，清单 ${m.version}，请使用重新编译的固件`;if(['1.0.0','2.0.0'].includes(m.hardware_version))info.hardware_version=m.hardware_version;}catch(e){info.warning='BIN 内嵌清单格式无效';}}
+ return info;
+}
+let otaFileSeq=0,otaEditFileSeq=0;
+$('otaBin').onchange=async()=>{const file=$('otaBin').files[0],seq=++otaFileSeq;$('otaLocalMD5').value='';$('otaFileInfo').textContent='';$('otaUploadStatus').textContent='';if(!file)return;$('otaFileInfo').textContent='正在计算本地 MD5…';try{const info=await inspectFirmware(file);if(seq!==otaFileSeq)return;$('otaLocalMD5').value=info.md5;if(info.version)$('otaVersion').value=info.version;if(info.hardware_version)$('otaHardware').value=info.hardware_version;$('otaFileInfo').textContent=info.warning||`${file.name} · ${info.size.toLocaleString()} 字节${info.version?' · 软件 '+info.version:''}${info.hardware_version?' · HW'+info.hardware_version:''}`;}catch(e){if(seq===otaFileSeq)$('otaFileInfo').textContent=e.message;}};
+async function uploadFirmware(file,version,hardware,notes,replaceID='',manual=false,filename=file.name){
+ const info=await inspectFirmware(file);if(info.warning)throw Error(info.warning);if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('请输入软件版本，例如 1.3.5');
+ if(info.version&&version!==info.version)throw Error(`输入版本与 BIN 不一致，实际为 ${info.version}`);
+ if(info.hardware_version&&hardware!==info.hardware_version)throw Error(`硬件型号不匹配，BIN 为 HW${info.hardware_version}`);
+ const authToken=token,form=new FormData();form.append('file',file,filename);form.append('hardware_version',hardware);form.append('notes',notes);form.append('version',version);form.append('replace_id',replaceID);form.append('confirm_hardware',String(manual));form.append('expected_md5',info.md5);
+ const r=await fetch('/api/eviyos/ota/firmwares',{method:'POST',headers:{Authorization:'Bearer '+authToken},body:form}),d=await r.json();
+ if(r.status===401&&token===authToken)clearSession('登录已失效，请重新登录');if(token!==authToken)throw Error('登录状态已变化，请重新登录后核对固件库');if(!r.ok||!d.ok)throw Error(d.error||'上传失败');
+ if(d.firmware.md5!==info.md5)throw Error(`MD5 不一致：本地 ${info.md5}，服务器 ${d.firmware.md5}；请勿使用该固件`);
+ return {firmware:d.firmware,localMD5:info.md5};
+}
+function selectUploadedFirmware(f){$('otaVersionSearch').value='';otaUserPickedPackage=true;$('otaRelease').value='bin:'+f.version;renderOTAPackage();renderOTADevices();}
+$('otaUpload').onclick=async()=>{const file=$('otaBin').files[0];if(!file)return $('otaUploadStatus').textContent='请选择应用 .bin 文件';otaUploading=true;refreshOTASelection();$('otaUploadStatus').textContent='正在上传并核对 MD5…';try{const result=await uploadFirmware(file,$('otaVersion').value.trim(),$('otaHardware').value,$('otaNotes').value,'',$('otaManualHardware').checked),f=result.firmware;$('otaUploadStatus').textContent=`上传成功 · 软件 ${f.version} · HW${f.hardware_version}\n本地 MD5：${result.localMD5}\n服务端 MD5：${f.md5}\n校验结果：一致`;await loadBinaryReleases();selectUploadedFirmware(f);}catch(e){$('otaUploadStatus').textContent='上传失败：'+e.message;}finally{otaUploading=false;refreshOTASelection();}};
+function renderOTAPackage(){
+ const c=otaChoice(),files=binaryReleases.filter(f=>f.version===c.version);
+ $('otaPackageInfo').textContent=c.kind==='simulation'?'模拟设备 · '+c.version:files.map(f=>'软件 '+f.version+' · HW'+f.hardware_version+' · MD5 '+f.md5).join('\n')||'请选择目标固件';
+}
+$('otaVersionSearch').oninput=()=>{otaUserPickedPackage=true;refreshOTASelection();};
+function cancelOTAReplace(){otaReplaceID='';$('otaReplaceCancel').hidden=true;$('otaUploadTitle').textContent='上传应用 .bin';$('otaUpload').textContent='上传固件';$('otaBin').value='';++otaFileSeq;$('otaLocalMD5').value='';$('otaFileInfo').textContent='';}
+$('otaReplaceCancel').onclick=cancelOTAReplace;
+function firmwareOrder(a,b){const av=a.version.split('.').map(Number),bv=b.version.split('.').map(Number);for(let i=0;i<Math.max(av.length,bv.length);i++){const n=(bv[i]||0)-(av[i]||0);if(n)return n;}return (b.created_at||0)-(a.created_at||0)||a.id.localeCompare(b.id);}
+function renderOTALibrary(){const body=$('otaLibrary');body.replaceChildren();if(!binaryReleases.length){body.innerHTML='<tr><td colspan="7" class="ota-empty">暂无固件</td></tr>';return;}const releases=[...binaryReleases].sort(firmwareOrder),latest=new Set();for(const f of releases){const key=f.hardware_version,newest=!latest.has(key);latest.add(key);const row=document.createElement('tr');row.innerHTML=`<td><div class="ota-version">${escapeHTML(f.version)}</div>${newest?'<span class="ota-badge">最新发布</span>':''}</td><td>${f.hardware_version==='2.0.0'?'ToF / 电机':'旧设备'}<br><span class="mini">HW${escapeHTML(f.hardware_version)}</span></td><td><span class="ota-md5" title="${escapeHTML(f.md5)}">${escapeHTML(f.md5.slice(0,8))}…${escapeHTML(f.md5.slice(-4))}</span></td><td class="ota-release-notes">${escapeHTML(f.notes||'—')}</td><td style="white-space:nowrap">${otaTime(f.created_at)}</td><td><a href="/ota/firmware/${encodeURIComponent(f.id)}.bin" download="${escapeHTML(f.filename||'eviyos_'+f.version+'_hw'+f.hardware_version+'.bin')}">下载</a></td><td class="ota-release-actions">${f.can_manage?'<button class="edit">编辑</button><button class="delete">删除</button>':'<span class="mini">—</span>'}</td>`;
+ if(f.can_manage){row.querySelector('.edit').onclick=()=>{otaEditID=f.id;++otaEditFileSeq;$('otaEditFilename').value=f.filename||f.id+'.bin';$('otaEditNotes').value=f.notes||'';$('otaEditVersion').value=f.version;$('otaEditHardware').value=f.hardware_version;$('otaEditBin').value='';$('otaEditFileInfo').textContent='当前 MD5：'+f.md5;$('otaEditPanel').hidden=false;};row.querySelector('.delete').onclick=async()=>{if(!confirm(`删除 ${f.version} / HW${f.hardware_version}？`))return;try{const d=await api('/api/eviyos/ota/firmwares/'+f.id,'DELETE');if(!d.ok)throw Error(d.error);if(otaEditID===f.id){++otaEditFileSeq;otaEditID='';$('otaEditPanel').hidden=true;}$('otaLibraryStatus').textContent='已删除';await loadBinaryReleases();}catch(e){$('otaLibraryStatus').textContent=e.message;}};}body.appendChild(row);}}
+$('otaEditBin').onchange=async()=>{const file=$('otaEditBin').files[0],seq=++otaEditFileSeq;if(!file)return;$('otaEditFileInfo').textContent='正在计算替换文件 MD5…';try{const info=await inspectFirmware(file);if(seq!==otaEditFileSeq)return;$('otaEditFilename').value=file.name;if(info.version)$('otaEditVersion').value=info.version;if(info.hardware_version)$('otaEditHardware').value=info.hardware_version;$('otaEditFileInfo').textContent=`本地 MD5：${info.md5}${info.warning?'\n'+info.warning:''}`;}catch(e){if(seq===otaEditFileSeq)$('otaEditFileInfo').textContent=e.message;}};
+$('otaEditCancel').onclick=()=>{$('otaEditPanel').hidden=true;otaEditID='';++otaEditFileSeq;};
+$('otaEditSave').onclick=async()=>{const file=$('otaEditBin').files[0],id=otaEditID;if(!id)return;if(file&&!confirm('确认保存并替换 BIN？'))return;$('otaEditSave').disabled=true;try{if(file){const result=await uploadFirmware(file,$('otaEditVersion').value,$('otaEditHardware').value,$('otaEditNotes').value,id,false,$('otaEditFilename').value);$('otaLibraryStatus').textContent=`替换成功 · 本地与服务端 MD5 一致：${result.localMD5}`;await loadBinaryReleases();selectUploadedFirmware(result.firmware);}else{const d=await api('/api/eviyos/ota/firmwares/'+id,'PATCH',{filename:$('otaEditFilename').value,notes:$('otaEditNotes').value});if(!d.ok)throw Error(d.error);$('otaLibraryStatus').textContent='资料已保存';await loadBinaryReleases();}$('otaEditPanel').hidden=true;otaEditID='';++otaEditFileSeq;}catch(e){$('otaLibraryStatus').textContent=e.message;}finally{$('otaEditSave').disabled=false;}};
+function otaVisibleDevices(){const search=$('otaDeviceSearch').value.trim().toUpperCase();return otaOverview.devices.filter(d=>!search||d.device_id.toUpperCase().includes(search));}
+function setOTADevice(id,on){on?grpChecked.add(id):grpChecked.delete(id);document.querySelectorAll('#devs .gc').forEach(c=>{if(c.dataset.id===id)c.checked=on;});}
+function renderOTADeviceList(){const devices=otaVisibleDevices(),body=$('otaDeviceList');body.replaceChildren();if(!devices.length){body.innerHTML='<tr><td colspan="4" class="ota-empty">暂无匹配设备</td></tr>';}$('otaSelectAll').checked=devices.length>0&&devices.every(d=>grpChecked.has(d.device_id));$('otaSelectAll').indeterminate=devices.some(d=>grpChecked.has(d.device_id))&&!$('otaSelectAll').checked;for(const d of devices){const m=deviceMetadata.get(d.device_id),tr=document.createElement('tr');tr.innerHTML=`<td><input type="checkbox" class="ota-device-check" aria-label="选择 ${escapeHTML(d.device_id)}" ${grpChecked.has(d.device_id)?'checked':''}></td><td>${escapeHTML(d.device_id)}${d.kind==='simulation'?'<br><span class="mini">模拟</span>':''}</td><td><span class="dot ${m?.online?'on':''}"></span>${m?.online?'在线':'离线'}</td><td>${escapeHTML(d.current_version||'—')} / ${escapeHTML(m?.hardware_version||'—')}</td>`;tr.querySelector('input').onchange=e=>{setOTADevice(d.device_id,e.target.checked);grpStat();};body.appendChild(tr);}}
+$('otaSelectAll').onchange=e=>{for(const d of otaVisibleDevices())setOTADevice(d.device_id,e.target.checked);grpStat();};
+$('otaDeviceSearch').oninput=renderOTADeviceList;
+$('otaRefresh').onclick=async()=>{refresh();await Promise.all([loadBinaryReleases(),refreshOTAOverview()]);};
 $('otaAssign').onclick=async()=>{
  const ids=otaIDs(),choice=otaChoice();if(!ids.length)return;const input={device_ids:[...ids],...choice,preview:true};otaPreviewBusy=true;refreshOTASelection();
  try{const pre=await api('/api/eviyos/ota/batches','POST',input);if(!pre.ok)throw Error(pre.error||'预检失败');const review=pre.results.map(x=>`${x.device_id}: ${otaName(x.state)}${x.error?' — '+x.error:''}`).join('\n');
  $('otaFeedback').textContent=review;if(!pre.results.some(x=>['ready','offline_waiting'].includes(x.state)))return;
- if(!confirm(`确认升级以下设备？\n目标：${choice.kind==='simulation'?choice.version:binaryReleases.find(f=>f.id===choice.release_id)?.version}\n${review}\n仅给兼容设备创建任务；本次名单提交后固定。`))return;
+ if(!confirm(`确认升级以下设备？\n目标：${choice.version}\n${review}\n仅给兼容设备创建任务；本次名单提交后固定。`))return;
  const request_id=globalThis.crypto?.randomUUID?.()||('ota-'+Date.now()+'-'+Math.random().toString(16).slice(2));
  const d=await api('/api/eviyos/ota/batches','POST',{...input,preview:false,request_id});if(!d.ok)throw Error(d.error||'任务创建失败');otaBatchID=d.batch_id;localStorage.setItem('eviyos_ota_batch_'+user,otaBatchID);$('otaFeedback').textContent=`已提交 ${ids.length} 台设备的升级预检结果；批次 ${otaBatchID}`;await refreshOTAOverview();
  }catch(e){$('otaFeedback').textContent='升级失败：'+e.message;}finally{otaPreviewBusy=false;refreshOTASelection();}
@@ -712,8 +879,14 @@ async function wifiLoad(){
   const stat=$('wifiStat'),seq=++wifiSeq;
   // group mode with nothing checked = no target: empty, greyed out
   if(($('chkGrpHw').checked&&!grpChecked.size)||!grpTargets('chkGrpHw').length){
+    wifiProfileDevice='';wifiProfileSaved=[];$('wifiProfilePassword').value='';
+    $('wifiProfiles').hidden=true;$('wifiLegacy').hidden=false;
     wifiRowSet([],true);stat.textContent=L('no device selected','未选择设备');return;}
   const ids=grpTargets('chkGrpHw');
+  const managed=ids.some(id=>(deviceMetadata.get(id)?.capabilities||[]).includes('wifi_profiles_v1'));
+  $('wifiProfiles').hidden=!managed;$('wifiLegacy').hidden=managed;
+  $('wifiProvisionLabel').textContent=managed?'📶 设备已保存的 Wi-Fi':'📶 WiFi provisioning — ordered AP list';
+  if(managed){await wifiProfilesLoad(ids,seq);return;}
   stat.textContent=L('reading from device…','正在读取设备配置…');
   const lists=await Promise.all(ids.map(async id=>{
     let aps=null;
@@ -735,6 +908,66 @@ async function wifiLoad(){
     !common.length&&!single?`${lists.length} ${L('devices selected, no config in common — uncheck others to edit a single device','台设备已勾选，没有共同配置——取消勾选其它设备后可编辑单台')}`:
     !common.length?L('list empty — enter APs to provision','设备列表为空——填入要下发的 AP'):
     `${common.length} ${L('common AP(s)','条共同 AP')}`+(!single?` / ${lists.length} ${L('devices','台')}`:'');}
+let wifiProfileDevice='',wifiProfileSaved=[];
+async function wifiProfilesLoad(ids,seq){
+  const status=$('wifiProfilesStatus'),list=$('wifiProfilesList'),editor=$('wifiProfilesEditor');
+  if(ids.length!==1||ids[0]!==wifiProfileDevice){$('wifiProfileSSID').value='';$('wifiProfilePassword').value='';$('wifiProfileOpen').checked=false;}
+  wifiProfileDevice='';wifiProfileSaved=[];list.replaceChildren();editor.hidden=true;
+  $('wifiProfilesRefresh').disabled=ids.length!==1;
+  if(ids.length!==1){status.textContent='实机 Wi-Fi 配置请仅选择一台设备；不会覆盖群组列表。';return;}
+  const id=ids[0];
+  if(!deviceMetadata.get(id)?.online){status.textContent='设备离线：请先通过 BLE 或设备配网页联网。';return;}
+  status.textContent='正在读取设备配置…';
+  try{
+    const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/wifi-profiles`);
+    if(seq!==wifiSeq)return;
+    if(!d.ok)throw new Error(d.error||'读取失败');
+    const p=d.profiles;wifiProfileDevice=id;wifiProfileSaved=p.aps;editor.hidden=false;
+    status.textContent=`已保存 ${p.count}/${p.capacity} · `+(p.connected?`当前 ${p.ssid} (${p.rssi} dBm)`:'未连接')+
+      (p.temporary?' · 临时连接，尚未保存':'')+(p.count===5?' · 已满，请先删除旧项':'');
+    for(const ap of p.aps){
+      const row=document.createElement('div');row.className='row';row.style.margin='5px 0';
+      const name=document.createElement('span');name.textContent=ap.ssid+(ap.secured?' 🔒':'（开放）')+(p.connected&&p.ssid===ap.ssid?' · 当前连接':'');
+      const edit=document.createElement('button');edit.textContent='修改';edit.onclick=()=>{
+        $('wifiProfileSSID').value=ap.ssid;$('wifiProfilePassword').value='';$('wifiProfileOpen').checked=false;
+      };
+      const del=document.createElement('button');del.className='warn';del.textContent='删除';del.onclick=async()=>{
+        if(!confirm(`从 ${id} 删除已保存网络“${ap.ssid}”？当前连接不会立即断开。`))return;
+        await wifiProfileMutate(id,{op:'delete',ssid:ap.ssid});
+      };
+      row.append(name,edit,del);list.appendChild(row);
+    }
+    if(!p.aps.length)list.textContent='尚无已保存网络。';
+  }catch(e){if(seq===wifiSeq)status.textContent=e.message;}
+}
+async function wifiProfileMutate(id,body){
+  const status=$('wifiProfilesStatus');
+  $('wifiProfileSave').disabled=true;
+  try{
+    const d=await api(`/api/eviyos/devices/${encodeURIComponent(id)}/wifi-profiles`,'POST',body);
+    if(!d.ok)throw new Error(d.error||'设备操作失败');
+    if(id!==wifiProfileDevice)return;
+    $('wifiProfilePassword').value='';$('wifiProfileOpen').checked=false;
+    await wifiLoad();
+  }catch(e){if(id===wifiProfileDevice)status.textContent=e.message;}
+  finally{$('wifiProfileSave').disabled=false;}
+}
+$('wifiProfilesRefresh').onclick=()=>wifiLoad();
+$('wifiProfileSave').onclick=async()=>{
+  const id=wifiProfileDevice,ssid=$('wifiProfileSSID').value,password=$('wifiProfilePassword').value;
+  const open=$('wifiProfileOpen').checked,existing=wifiProfileSaved.some(ap=>ap.ssid===ssid);
+  const bytes=x=>new TextEncoder().encode(x).length;
+  const status=$('wifiProfilesStatus');
+  if(!id)return;
+  if(!ssid||bytes(ssid)>32||bytes(password)>63||/[\x00-\x1f\x7f]/.test(ssid+password)){
+    status.textContent='SSID最多32字节，密码最多63字节，且不能包含控制字符。';return;
+  }
+  if(!existing&&wifiProfileSaved.length>=5){status.textContent='已保存5/5组，请先删除旧网络。';return;}
+  if(!existing&&!password&&!open){status.textContent='请输入新网络密码，或勾选开放网络。';return;}
+  const body={op:'save',ssid};
+  if(open)body.password='';else if(password)body.password=password;
+  await wifiProfileMutate(id,body);
+};
 wifiRowSet([],false);
 $('btnWifiAdd').onclick=()=>wifiAddRow();
 $('btnWifiSend').onclick=async()=>{
@@ -974,4 +1207,5 @@ $('panels').addEventListener('dragover',e=>{e.preventDefault();if(!dragId)return
 $('panels').addEventListener('drop',e=>e.preventDefault());
 document.addEventListener('dragend',()=>{dragId=null;savePanelOrder();});
 loadPanelOrder();
-</script></body></html>
+</script>
+<script src="/live.js?v=138"></script></body></html>

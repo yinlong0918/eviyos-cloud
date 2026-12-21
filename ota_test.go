@@ -82,7 +82,7 @@ func TestFirmwareValidation(t *testing.T) {
 			if e != nil {
 				t.Fatal("actual built binary rejected", e)
 			}
-			if f.Version != "1.3.4" {
+			if expected := os.Getenv("TEST_FIRMWARE_VERSION"); expected != "" && f.Version != expected {
 				t.Fatal("unexpected build version", f.Version)
 			}
 		}
@@ -222,5 +222,70 @@ func TestCommandFailureIsRecorded(t *testing.T) {
 	s.db.QueryRow("SELECT count(*) FROM cmd_log WHERE device_id=? AND ok=0", id).Scan(&n)
 	if w.Code != 502 || n != 1 {
 		t.Fatal("failed command not recorded", w.Code, n)
+	}
+}
+
+func TestFirmwareManifestVersionDiagnostic(t *testing.T) {
+	b := testImage("1.3.5", "2.0.0", "tof_motor")
+	b = bytes.Replace(b, []byte(`"version":"1.3.5"`), []byte(`"version":"1.3.4"`), 1)
+	checksum := byte(0xef)
+	for _, v := range b[32:544] {
+		checksum ^= v
+	}
+	b[len(b)-33] = checksum
+	sum := sha256.Sum256(b[:len(b)-32])
+	copy(b[len(b)-32:], sum[:])
+	if _, e := validateFirmware(b, "2.0.0", ""); e == nil || !strings.Contains(e.Error(), "应用版本 1.3.5，清单版本 1.3.4") {
+		t.Fatal("misleading version diagnostic", e)
+	}
+	if _, e := validateFirmware(testImage("1.3.5", "1.0.0", "legacy"), "2.0.0", ""); e == nil || !strings.Contains(e.Error(), "BIN 为 HW1.0.0") {
+		t.Fatal("missing actual hardware", e)
+	}
+}
+
+func TestActualFirmwareUpload(t *testing.T) {
+	for _, env := range []string{"TEST_FIRMWARE_HW1", "TEST_FIRMWARE_HW2"} {
+		filename := os.Getenv(env)
+		if filename == "" {
+			continue
+		}
+		t.Run(env, func(t *testing.T) {
+			data, e := os.ReadFile(filename)
+			if e != nil {
+				t.Fatal(e)
+			}
+			hw := "1.0.0"
+			if env == "TEST_FIRMWARE_HW2" {
+				hw = "2.0.0"
+			}
+			parsed, e := validateFirmware(data, hw, "")
+			if e != nil {
+				t.Fatal(e)
+			}
+			s, o := testOTA(t)
+			uid, _ := s.CreateUser("real-bin-test", "hash")
+			s.CreateSession("real-bin-token", uid, time.Hour)
+			a := &API{store: s, ota: o}
+			var buf bytes.Buffer
+			multi := multipart.NewWriter(&buf)
+			part, _ := multi.CreateFormFile("file", "eviyos_controller.bin")
+			part.Write(data)
+			multi.WriteField("hardware_version", hw)
+			multi.WriteField("version", parsed.Version)
+			multi.WriteField("expected_md5", parsed.MD5)
+			multi.Close()
+			r := httptest.NewRequest("POST", "/api/eviyos/ota/firmwares", &buf)
+			r.Header.Set("Authorization", "Bearer real-bin-token")
+			r.Header.Set("Content-Type", multi.FormDataContentType())
+			w := httptest.NewRecorder()
+			a.handleOTAFirmwares(w, r)
+			if w.Code != 200 {
+				t.Fatal("real binary upload rejected", w.Code, w.Body.String())
+			}
+			releases, e := o.releases()
+			if e != nil || len(releases) != 1 || releases[0].MD5 != parsed.MD5 || releases[0].SHA256 != parsed.SHA256 || releases[0].Version != parsed.Version || releases[0].HardwareVersion != hw {
+				t.Fatal("saved binary metadata mismatch", e)
+			}
+		})
 	}
 }

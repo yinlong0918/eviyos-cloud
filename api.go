@@ -275,6 +275,10 @@ func (a *API) handleDeviceAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 422, "unsupported by physical firmware; use cmd ota_check for HTTPS binary OTA")
 		return
 	}
+	if action == "wifi-profiles" {
+		a.handleWifiProfiles(w, r, deviceID, uid)
+		return
+	}
 	if action == "media-download" || action == "media-cancel" {
 		a.handleMediaDownload(w, r, deviceID, action)
 		return

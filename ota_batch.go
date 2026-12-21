@@ -157,7 +157,8 @@ func (a *API) handleOTABatches(w http.ResponseWriter, r *http.Request) {
 	body, _ := json.Marshal(struct {
 		IDs     []string
 		Release string
-	}{ids, in.ReleaseID})
+		Version string `json:",omitempty"`
+	}{ids, in.ReleaseID, in.Version})
 	digest := sha256.Sum256(body)
 	inputHash := hex.EncodeToString(digest[:])
 	a.ota.mu.Lock()
@@ -195,7 +196,13 @@ func (a *API) handleOTABatches(w http.ResponseWriter, r *http.Request) {
 		if processed {
 			continue
 		}
-		item := a.batchItem(id, in.ReleaseID)
+		releaseID, err := a.ota.resolveRelease(id, in.Version, in.ReleaseID)
+		var item OTABatchItem
+		if err != nil {
+			item = OTABatchItem{DeviceID: id, State: "rejected", Error: err.Error()}
+		} else {
+			item = a.batchItem(id, releaseID)
+		}
 		if !in.Preview && (item.State == "ready" || item.State == "offline_waiting") {
 			a.hub.mu.RLock()
 			session := ""
@@ -203,7 +210,7 @@ func (a *API) handleOTABatches(w http.ResponseWriter, r *http.Request) {
 				session = d.session
 			}
 			a.hub.mu.RUnlock()
-			task, err := a.ota.createTask(id, in.ReleaseID, session)
+			task, err := a.ota.createTask(id, releaseID, session)
 			if err != nil {
 				item.State = "rejected"
 				item.Error = err.Error()

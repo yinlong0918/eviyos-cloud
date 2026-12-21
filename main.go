@@ -82,11 +82,15 @@ func main() {
 
 	mux.HandleFunc("/api/eviyos/ota/overview", api.handleOTAOverview)
 	mux.HandleFunc("/api/eviyos/ota/firmwares", api.handleOTAFirmwares)
+	mux.HandleFunc("/api/eviyos/ota/firmwares/", api.handleOTAFirmwareItem)
 	mux.HandleFunc("/ota/latest", ota.latest)
 	mux.HandleFunc("/ota/upgrade/report", ota.report)
 	mux.HandleFunc("/ota/firmware/", ota.download)
 	// device channel
 	mux.HandleFunc("/ws/device", hub.ServeDeviceWS)
+	if *addr == ":6035" {
+		registerLive(mux, hub)
+	}
 
 	// user REST
 	mux.HandleFunc("/api/eviyos/auth/register", api.handleAuth("register"))
@@ -119,7 +123,7 @@ func main() {
 			w.Write(b)
 		}
 	}
-	mux.HandleFunc("/{$}", serveHTML(indexHTML))
+	mountPlatform(mux, *addr, indexHTML, serveHTML, api)
 	mux.HandleFunc("/sim", serveHTML(simHTML))
 	mux.Handle("/", fileServer)
 
